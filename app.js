@@ -1,5 +1,5 @@
 /* ==========================================================================
-   LHPTCHESS v6.4 — app.js
+   LHPTCHESS v6.5 — app.js
    - Điều phối Stockfish 19 Lite (engine/stockfish-19-lite-single.js) và
      FallbackAI Worker (fallback-worker.js) hoàn toàn chạy nền (Web Worker).
    - Loại bỏ kết quả phân tích cũ ngay khi thế cờ thay đổi (reqId + FEN).
@@ -139,6 +139,9 @@
     // Kết quả phân tích & chống kết quả cũ
     analysisReqId: 0,
     activeAnalysisFen: '',
+    bookReplyTimer: null,
+    pendingBookUci: '',
+    engineReplying: false,
     latestLines: [],
     latestScoreCp: 0,
     latestMate: 0,
@@ -693,6 +696,7 @@
     loadDetail: '',
     currentJob: null,
     jobCounter: 0,
+    uciPendingReadyCount: 0,
     uciPvMap: new Map(),
     uciLastDepth: 0,
     uciLastNodes: 0,
@@ -774,9 +778,10 @@
           resolve(ok);
         };
 
+        let gotUciOk = false;
         const timer = setTimeout(() => {
           finish(false, 'Lõi hiệu năng cao quá thời gian phản hồi.');
-        }, cand && cand.tier === 'pro-full' ? 18000 : 8000);
+        }, cand && cand.tier === 'pro-full' ? 25000 : 10000);
 
         try {
           w = new Worker(cand.js);
@@ -791,20 +796,23 @@
 
         w.onmessage = (event) => {
           const line = typeof event.data === 'string' ? event.data.trim() : '';
-          if (!line) return;
+          if (!line || settled) return;
 
-          if (!settled && line === 'uciok') {
+          if (!gotUciOk && line === 'uciok') {
+            gotUciOk = true;
+            w.postMessage('setoption name MultiPV value 3');
+            w.postMessage('setoption name Hash value 32');
+            w.postMessage('isready');
+          } else if (gotUciOk && line === 'readyok') {
             this.worker = w;
             this.isStockfish = true;
             this.wasmTier = cand.tier || 'pro-lite';
+            this.uciPendingReadyCount = 0;
             this.ready = true;
             this.engineName = cand.tier === 'pro-full' ? 'LHPTCHESS AI Ultra' : 'LHPTCHESS AI Pro';
             this.loadDetail = 'Lõi tính toán hiệu năng cao đã sẵn sàng.';
             w.onmessage = (ev) => this.handleStockfishLine(ev.data);
             w.onerror = (err) => this.handleRuntimeError(err);
-            w.postMessage('setoption name MultiPV value 3');
-            w.postMessage('setoption name Hash value 32');
-            w.postMessage('isready');
             finish(true);
           }
         };
@@ -906,6 +914,7 @@
         const old = this.currentJob;
         this.currentJob = null;
         if (old.timer) clearTimeout(old.timer);
+        if (old.forceTimer) clearTimeout(old.forceTimer);
         if (old.resolve) old.resolve(null);
       }
       if (this.worker && this.ready) {
@@ -917,6 +926,53 @@
           }
         } catch (_) {}
       }
+    },
+
+    // Dừng tìm kiếm hiện tại nhưng VẪN trả về nước đi tốt nhất tính được tới lúc bấm (chống treo máy)
+    requestBestNow() {
+      const job = this.currentJob;
+      if (!job) return false;
+      job.forceStop = true;
+
+      if (this.worker && this.ready) {
+        try {
+          if (this.isStockfish) {
+            if (!job.waitingReady) {
+              this.worker.postMessage('stop');
+            }
+          } else {
+            this.worker.postMessage({ cmd: 'stop' });
+          }
+        } catch (_) {}
+      }
+
+      if (job.forceTimer) clearTimeout(job.forceTimer);
+      job.forceTimer = setTimeout(() => {
+        if (this.currentJob !== job) return;
+        const sortedLines = this.isStockfish
+          ? Array.from(this.uciPvMap.values()).sort((a, b) => a.rank - b.rank)
+          : (job.lastLines || []);
+        const top = sortedLines[0] || { scoreCp: 0, mate: 0 };
+        const forcedResult = {
+          final: true,
+          forced: true,
+          reqId: job.reqId,
+          fen: job.fen,
+          engineName: this.engineName,
+          depth: this.uciLastDepth,
+          nodes: this.uciLastNodes,
+          elapsedMs: Date.now() - this.uciStartTs,
+          scoreCp: top.scoreCp,
+          mate: top.mate || 0,
+          lines: sortedLines,
+          threat: null
+        };
+        if (job.timer) clearTimeout(job.timer);
+        const done = job.resolve;
+        this.currentJob = null;
+        done(forcedResult);
+      }, 420);
+      return true;
     },
 
     runJob(params, onInfo) {
@@ -938,7 +994,12 @@
           detectThreat: !!params.detectThreat,
           onInfo: onInfo || null,
           resolve,
-          timer: null
+          timer: null,
+          forceTimer: null,
+          forceStop: false,
+          waitingReady: false,
+          pendingGoCmd: '',
+          lastLines: []
         };
 
         this.currentJob = job;
@@ -950,7 +1011,7 @@
         const hardTimeout = Math.max(4000, (params.movetimeMs || 1500) + 6000);
         job.timer = setTimeout(() => {
           if (this.currentJob && this.currentJob.reqId === reqId) {
-            this.stop();
+            this.requestBestNow();
           }
         }, hardTimeout);
 
@@ -968,7 +1029,10 @@
           this.worker.postMessage('position fen ' + params.fen);
           const mt = Math.max(150, Math.min(params.movetimeMs || 1500, 15000));
           const depthCap = params.maxDepth ? ' depth ' + params.maxDepth : '';
-          this.worker.postMessage('go movetime ' + mt + depthCap);
+          job.pendingGoCmd = 'go movetime ' + mt + depthCap;
+          job.waitingReady = true;
+          this.uciPendingReadyCount += 1;
+          this.worker.postMessage('isready');
         } else {
           this.worker.postMessage({
             cmd: params.isPonder ? 'ponder' : 'analyze',
@@ -989,8 +1053,29 @@
     handleStockfishLine(raw) {
       const line = typeof raw === 'string' ? raw.trim() : '';
       if (!line) return;
+
+      // Đồng bộ hàng rào readyok để bestmove cũ từ lệnh stop trước KHÔNG bao giờ lọt sang ván/lượt mới
+      if (line === 'readyok') {
+        if (this.uciPendingReadyCount > 0) {
+          this.uciPendingReadyCount -= 1;
+        }
+        const cur = this.currentJob;
+        if (this.uciPendingReadyCount === 0 && cur && cur.waitingReady) {
+          cur.waitingReady = false;
+          this.uciPvMap = new Map();
+          this.uciLastDepth = 0;
+          this.uciLastNodes = 0;
+          this.uciStartTs = Date.now();
+          const goCmd = cur.forceStop ? 'go depth 1' : cur.pendingGoCmd;
+          if (this.worker && goCmd) {
+            this.worker.postMessage(goCmd);
+          }
+        }
+        return;
+      }
+
       const job = this.currentJob;
-      if (!job) return;
+      if (!job || job.waitingReady || this.uciPendingReadyCount > 0) return;
 
       if (line.startsWith('info ')) {
         if (line.includes(' score ') && line.includes(' pv ')) {
@@ -1084,6 +1169,7 @@
         };
 
         clearTimeout(job.timer);
+        if (job.forceTimer) clearTimeout(job.forceTimer);
         const done = job.resolve;
         this.currentJob = null;
         done(result);
@@ -1096,14 +1182,19 @@
       if (!job || msg.reqId !== job.reqId) return;
 
       if (msg.type === 'info') {
+        if (Array.isArray(msg.lines) && msg.lines.length > 0) {
+          job.lastLines = msg.lines;
+        }
         if (job.onInfo) job.onInfo(msg);
       } else if (msg.type === 'result') {
         clearTimeout(job.timer);
+        if (job.forceTimer) clearTimeout(job.forceTimer);
         const done = job.resolve;
         this.currentJob = null;
         done(msg);
       } else if (msg.type === 'error') {
         clearTimeout(job.timer);
+        if (job.forceTimer) clearTimeout(job.forceTimer);
         const done = job.resolve;
         this.currentJob = null;
         done(null);
@@ -2115,6 +2206,12 @@
     state.activeAnalysisFen = '';
     state.latestLines = [];
     state.latestThreat = null;
+    state.engineReplying = false;
+    if (state.bookReplyTimer) {
+      clearTimeout(state.bookReplyTimer);
+      state.bookReplyTimer = null;
+    }
+    state.pendingBookUci = '';
     if (!state.reviewRunning) {
       EngineManager.stop();
     }
@@ -2287,10 +2384,51 @@
     maybeStartPonder(game, result.lines || []);
   }
 
-  async function runEngineReply() {
+  // Nước đi dự phòng tức thì (<1ms) nếu người dùng bấm "Dừng & Đi ngay" quá sớm trước khi engine kịp xong độ sâu 1
+  function pickEmergencyLegalMove(game) {
+    const legals = game.legalMoves();
+    if (!legals || legals.length === 0) return '';
+    const pieceVal = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+    const centerSqs = new Set([27, 28, 35, 36, 19, 20, 43, 44]);
+    let bestMove = legals[0];
+    let bestScore = -1e9;
+
+    for (let i = 0; i < legals.length; i++) {
+      const m = legals[i];
+      let sc = 0;
+      const target = game.board[m.to];
+      const mover = game.board[m.from];
+      if (target) {
+        sc += (pieceVal[pieceType(target)] || 100) * 10 - (pieceVal[pieceType(mover)] || 100);
+      }
+      if (m.promotion === 'q') sc += 850;
+      if (m.castle) sc += 120;
+      if (centerSqs.has(m.to)) sc += 35;
+
+      const clone = game.clone();
+      clone.makeMove(m);
+      if (clone.isCheckmate()) sc += 100000;
+      else if (clone.isCheck()) sc += 60;
+      if (state.antiDraw && (clone.isDraw() || clone.repetitionCount() >= 2)) sc -= 300;
+
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestMove = m;
+      }
+    }
+    return sqToAlg(bestMove.from) + sqToAlg(bestMove.to) + (bestMove.promotion || '');
+  }
+
+  async function runEngineReply(immediate) {
     if (state.reviewRunning || !EngineManager.ready || state.clock.flaggedSide) return;
     const game = getActiveBoardGame();
-    if (game.isGameOver()) return;
+    if (game.isGameOver() || !isEngineTurn(game)) return;
+
+    if (state.bookReplyTimer) {
+      clearTimeout(state.bookReplyTimer);
+      state.bookReplyTimer = null;
+    }
+    state.pendingBookUci = '';
 
     const botCfg = BOT_LEVELS[state.botLevel] || BOT_LEVELS['1600'];
 
@@ -2300,8 +2438,18 @@
       const bookMoves = lookupBookMoves(uciHist, state.repertoire);
       if (bookMoves.length > 0 && state.precisionMode) {
         const chosenBook = bookMoves[Math.floor(Math.random() * bookMoves.length)];
-        setTimeout(() => {
-          if (getActiveBoardGame().toFen() === game.toFen() && isEngineTurn(getActiveBoardGame())) {
+        if (immediate) {
+          commitMove(chosenBook.uci, false);
+          return;
+        }
+        state.pendingBookUci = chosenBook.uci;
+        state.engineReplying = true;
+        const expectedFen = game.toFen();
+        state.bookReplyTimer = setTimeout(() => {
+          state.bookReplyTimer = null;
+          state.pendingBookUci = '';
+          state.engineReplying = false;
+          if (getActiveBoardGame().toFen() === expectedFen && isEngineTurn(getActiveBoardGame())) {
             commitMove(chosenBook.uci, false);
           }
         }, 280);
@@ -2312,36 +2460,67 @@
     const fen = game.toFen();
     const reqId = ++state.analysisReqId;
     state.activeAnalysisFen = fen;
+    state.engineReplying = true;
     const preset = currentTimeConfig();
     const isMaxBot = state.botLevel === 'max';
 
-    const result = await EngineManager.runJob({
-      fen,
-      movetimeMs: isMaxBot ? Math.max(botCfg.movetimeMs, preset.movetimeMs) : botCfg.movetimeMs,
-      maxDepth: isMaxBot ? Math.max(botCfg.maxDepth, preset.maxDepth) : botCfg.maxDepth,
-      fallbackDepth: botCfg.fallbackDepth,
-      multiPv: (botCfg.blunderRate > 0 || state.antiDraw || state.fastWin) ? 3 : 1,
-      antiDraw: state.antiDraw,
-      fastWin: state.fastWin,
-      detectThreat: false,
-      keyHistory: game.keyHistory,
-      botConfig: botCfg
-    });
-
-    if (!result || reqId !== state.analysisReqId || getActiveBoardGame().toFen() !== fen || state.clock.flaggedSide) return;
-    let lines = result.lines || [];
-    lines = applyAntiDrawChoice(game, lines);
-    if (lines.length === 0) return;
-
-    let chosen = lines[0];
-    // Với các cấp độ tập luyện thấp (400-1200), thỉnh thoảng chọn nhánh #2/#3 để tạo cơ hội thực chiến cho người học
-    if (botCfg.blunderRate > 0 && lines.length > 1 && Math.random() < botCfg.blunderRate) {
-      const altIdx = Math.min(lines.length - 1, Math.random() < 0.65 ? 1 : 2);
-      chosen = lines[altIdx];
+    let result = null;
+    try {
+      result = await EngineManager.runJob({
+        fen,
+        movetimeMs: immediate ? 260 : (isMaxBot ? Math.max(botCfg.movetimeMs, preset.movetimeMs) : botCfg.movetimeMs),
+        maxDepth: immediate ? 4 : (isMaxBot ? Math.max(botCfg.maxDepth, preset.maxDepth) : botCfg.maxDepth),
+        fallbackDepth: immediate ? 1 : botCfg.fallbackDepth,
+        multiPv: (botCfg.blunderRate > 0 || state.antiDraw || state.fastWin) ? 3 : 1,
+        antiDraw: state.antiDraw,
+        fastWin: state.fastWin,
+        detectThreat: false,
+        keyHistory: game.keyHistory,
+        botConfig: botCfg
+      }, (info) => {
+        if (reqId !== state.analysisReqId || getActiveBoardGame().toFen() !== fen) return;
+        if (info && Array.isArray(info.lines) && info.lines.length > 0) {
+          state.latestLines = info.lines;
+          state.latestScoreCp = info.scoreCp;
+          state.latestMate = info.mate || 0;
+          $('#engineDepthInfo').textContent = 'Độ sâu: ' + (info.depth || '--');
+          $('#engineNodesInfo').textContent = 'Nút: ' + ((info.nodes || 0).toLocaleString('vi-VN'));
+          $('#engineTimeInfo').textContent = 'Thời gian: ' + Math.round(info.elapsedMs || 0) + ' ms';
+        }
+      });
+    } finally {
+      if (reqId === state.analysisReqId) {
+        state.engineReplying = false;
+      }
     }
-    state.latestScoreCp = chosen.scoreCp;
-    state.latestMate = chosen.mate || 0;
-    commitMove(chosen.uci, false);
+
+    if (reqId !== state.analysisReqId || getActiveBoardGame().toFen() !== fen || state.clock.flaggedSide || !isEngineTurn(getActiveBoardGame())) return;
+
+    const legalSet = new Set(game.legalMoves().map((m) => sqToAlg(m.from) + sqToAlg(m.to) + (m.promotion || '')));
+    let lines = (result && Array.isArray(result.lines) ? result.lines : []).filter((ln) => ln && ln.uci && legalSet.has(ln.uci));
+    lines = applyAntiDrawChoice(game, lines);
+
+    let chosenUci = '';
+    if (lines.length > 0) {
+      let chosen = lines[0];
+      if (!immediate && botCfg.blunderRate > 0 && lines.length > 1 && Math.random() < botCfg.blunderRate) {
+        const altIdx = Math.min(lines.length - 1, Math.random() < 0.65 ? 1 : 2);
+        chosen = lines[altIdx];
+      }
+      state.latestScoreCp = chosen.scoreCp;
+      state.latestMate = chosen.mate || 0;
+      chosenUci = chosen.uci;
+    } else if (result && result.forced) {
+      chosenUci = pickEmergencyLegalMove(game);
+    } else if (result !== null) {
+      chosenUci = pickEmergencyLegalMove(game);
+    }
+
+    if (!chosenUci) return;
+    if (!commitMove(chosenUci, false)) {
+      const emergency = pickEmergencyLegalMove(game);
+      if (emergency) commitMove(emergency, false);
+    }
   }
 
   async function maybeStartPonder(game, lines) {
@@ -3828,13 +4007,29 @@
     // Các nút trên bàn cờ chính
     $('#btnStopEngine').addEventListener('click', () => {
       const game = getActiveBoardGame();
-      const topMove = state.latestLines[0];
-      EngineManager.stop();
-      if (topMove && isEngineTurn(game)) {
-        commitMove(topMove.uci, false);
-      } else {
-        toast('Đã dừng phân tích LHPTCHESS AI.');
+      if (isEngineTurn(game) && !game.isGameOver() && !state.clock.flaggedSide) {
+        // Nếu đang chờ delay sách khai cuộc -> đi ngay nước sách đó
+        if (state.bookReplyTimer && state.pendingBookUci) {
+          const uci = state.pendingBookUci;
+          clearTimeout(state.bookReplyTimer);
+          state.bookReplyTimer = null;
+          state.pendingBookUci = '';
+          state.engineReplying = false;
+          commitMove(uci, false);
+          return;
+        }
+        // Nếu engine đang tính cho thế cờ này -> ép chốt nước tốt nhất hiện có (không hủy promise gây đứng máy)
+        if (EngineManager.currentJob && EngineManager.currentJob.fen === game.toFen()) {
+          EngineManager.requestBestNow();
+          toast('Đang chốt nước đi ngay...');
+          return;
+        }
+        // Nếu vì lý do nào đó máy đang rảnh ở lượt của máy -> kích chạy ngay (chống kẹt tuyệt đối)
+        runEngineReply(true);
+        return;
       }
+      EngineManager.stop();
+      toast('Đã dừng phân tích LHPTCHESS AI.');
     });
 
     $('#btnExitWhatIf').addEventListener('click', () => {
@@ -3858,27 +4053,69 @@
 
     $('#btnUndo').addEventListener('click', () => {
       stopAutoplay();
+      cancelLiveAnalysisAndClear();
+
       if (state.whatIfGame) {
         if (!state.whatIfGame.undoMove()) {
           exitWhatIf();
         }
+      } else if (state.puzzleSession) {
+        const ps = state.puzzleSession;
+        if (state.mainGame.history.length > 0) {
+          state.mainGame.undoMove();
+          while (state.mainGame.history.length > 0 && state.mainGame.turn !== ps.solverColor) {
+            state.mainGame.undoMove();
+          }
+          state.replayIndex = state.mainGame.history.length;
+          ps.step = state.mainGame.history.length;
+          ps.solved = false;
+          renderPuzzleBanner();
+        }
       } else if (state.replayIndex > 0) {
         if (state.replayIndex === state.mainGame.history.length) {
-          state.mainGame.undoMove();
+          const isVsBot = state.playMode === 'vs-white' || state.playMode === 'vs-black';
+          if (isVsBot) {
+            if (isEngineTurn(state.mainGame)) {
+              // Người chơi vừa đi và bot đang nghĩ -> chỉ lùi 1 nửa nước để trả lại đúng lượt người chơi
+              state.mainGame.undoMove();
+            } else if (state.mainGame.history.length >= 2) {
+              // Bot đã đáp trả xong -> lùi đủ 2 nửa nước (cả nước bot và nước mình) về lại lượt người chơi
+              state.mainGame.undoMove();
+              state.mainGame.undoMove();
+            } else {
+              // Trường hợp cầm Đen ở nước đầu tiên (chỉ mới có 1 nước của Bot Trắng, mình chưa đi nước nào)
+              toast('Chưa có nước đi của bạn để đi lại.');
+              renderMainBoard();
+              return;
+            }
+          } else {
+            // Chế độ Phân tích tự do (2 bên) -> lùi 1 nửa nước
+            state.mainGame.undoMove();
+          }
           state.replayIndex = state.mainGame.history.length;
           invalidateReview();
           saveLocalState();
         } else {
           state.replayIndex -= 1;
+          renderReviewCoachBar();
         }
       }
+
       state.selectedSq = -1;
       state.legalForSelected = [];
-      cancelLiveAnalysisAndClear();
+      state.hintMove = null;
+      state.hintStage = 0;
       updateOpeningBadge();
       renderMainBoard();
       renderMovesTable();
-      triggerLiveAnalysis();
+
+      const active = getActiveBoardGame();
+      if (!active.isGameOver() && isEngineTurn(active)) {
+        // Chống kẹt tuyệt đối nếu sau khi lùi vẫn rơi vào lượt máy (vd thế cờ FEN tùy chỉnh)
+        runEngineReply();
+      } else {
+        triggerLiveAnalysis();
+      }
     });
 
     $('#btnFlip').addEventListener('click', () => {
