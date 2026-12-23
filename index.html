@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="vi" data-board-theme="wood">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b74ff" />
+  <meta name="description" content="LHPTCHESS — Ứng dụng cờ vua web miễn phí thuộc LHPT: phân tích LHPTCHESS AI, đồng hồ thi đấu, đấu bot theo Elo, gia sư giọng nói tiếng Việt, tra cứu Chess.com và chạy offline." />
+  <title>LHPTCHESS — Học cờ, phân tích &amp; tiến bộ mỗi ngày</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ======================================================================
+       THANH ĐIỀU HƯỚNG TRÊN CÙNG (PC & MOBILE)
+       ====================================================================== -->
+  <header class="top-header">
+    <div class="top-header-inner">
+      <button type="button" class="brand-btn" data-nav="home" aria-label="Về trang chủ LHPTCHESS">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="28" height="28">
+            <defs>
+              <linearGradient id="lhptKnightGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#1e8fff" />
+                <stop offset="100%" stop-color="#003f9e" />
+              </linearGradient>
+            </defs>
+            <path d="M29 33H11c0-7 6-6 6-14-3 1-5 3-7 2-1-1 0-4 2-7 2-3 5-6 9-7 1-2 3-2 4-1 2 1 3 3 4 5 2 3 3 8 2 16 0 2 0 4-2 6z" fill="#ffffff" stroke="url(#lhptKnightGrad)" stroke-width="2.2" stroke-linejoin="round" />
+            <path d="M8 34c7 3 18 3 25-2" fill="none" stroke="#0b74ff" stroke-width="2.4" stroke-linecap="round" />
+            <circle cx="19" cy="13" r="1.4" fill="#0c1f45" />
+          </svg>
+        </span>
+        <span class="brand-wordmark">
+          <span class="w-dark">LHPT</span><span class="w-blue">CHESS</span>
+        </span>
+      </button>
+
+      <nav class="desktop-nav" aria-label="Điều hướng chính">
+        <button type="button" class="nav-pill active" data-nav="home">🏠 Trang chủ</button>
+        <button type="button" class="nav-pill" data-nav="play">📊 Phân tích</button>
+        <button type="button" class="nav-pill" data-nav="practice">🎓 Luyện tập</button>
+        <button type="button" class="nav-pill" data-nav="library">📖 Kho tủ sách</button>
+        <button type="button" class="nav-pill" data-nav="settings">⚙️ Cài đặt</button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="btnPwaInstall" class="pwa-install-btn hidden" aria-label="Cài ứng dụng LHPTCHESS">
+          📲 Cài App
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Vùng thông báo nhanh (Toast) -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- ======================================================================
+       NỘI DUNG CHÍNH 5 MÀN HÌNH
+       ====================================================================== -->
+  <main class="main-container">
+    <!-- ====================================================================
+         MÀN 1: TRANG CHỦ (CỔNG THÔNG TIN THEO MẪU MỚI & LOGO LHPT)
+         ==================================================================== -->
+    <section id="screen-home" class="screen active" aria-label="Trang chủ">
+      <div class="hero-shell">
+        <div class="hero-left">
+          <!-- Khối Logo LHPT (ảnh PNG chính + SVG dự phòng cùng tông xanh) -->
+          <div class="lhpt-logo-banner">
+            <img
+              id="lhptLogoImg"
+              src="./assets/logo-lhpt.png"
+              alt="Logo LHPT — Kết nối tri thức, kiến tạo tương lai"
+              class="lhpt-logo-img"
+              onerror="this.classList.add('hidden'); document.getElementById('lhptLogoSvgFallback').classList.remove('hidden');"
+            />
+            <div id="lhptLogoSvgFallback" class="lhpt-logo-svg-fallback hidden">
+              <svg viewBox="0 0 180 44" width="160" height="38" aria-label="LHPT">
+                <defs>
+                  <linearGradient id="lhpLogoG" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#002b80" />
+                    <stop offset="65%" stop-color="#0b74ff" />
+                    <stop offset="100%" stop-color="#00c6ff" />
+                  </linearGradient>
+                </defs>
+                <path d="M10 34C2 28 6 12 28 8c18-3 36-3 46 3" fill="none" stroke="url(#lhpLogoG)" stroke-width="2.6" stroke-linecap="round" />
+                <text x="16" y="29" font-family="Segoe UI, Arial, sans-serif" font-weight="900" font-style="italic" font-size="25" fill="url(#lhpLogoG)">LHPT</text>
+                <text x="16" y="40" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="7.5" fill="#0c1f45" letter-spacing="0.8">KẾT NỐI TRI THỨC • KIẾN TẠO TƯƠNG LAI</text>
+              </svg>
+            </div>
+          </div>
+
+          <h1 class="hero-title">
+            <span class="t-dark">LHPT</span><span class="t-blue">CHESS</span>
+          </h1>
+          <p class="hero-subtitle">Học cờ, phân tích &amp; tiến bộ mỗi ngày</p>
+          <p class="hero-desc">
+            Ứng dụng <strong>cờ vua web miễn phí</strong>, giúp bạn chơi, phân tích ván đấu và hiểu rõ điểm yếu của mình ngay trên trình duyệt — <strong>dùng tốt trên cả điện thoại lẫn máy tính</strong>.
+          </p>
+
+          <div class="hero-cta-row">
+            <button type="button" class="btn btn-primary" data-nav="play">
+              ▶ Bắt đầu ngay →
+            </button>
+            <button type="button" class="btn btn-outline" id="btnScrollFeatures">
+              📘 Tìm hiểu thêm
+            </button>
+          </div>
+
+          <div class="hero-status-strip">
+            <span id="homeEngineBadge" class="badge badge-blue">⚙️ LHPTCHESS AI đang khởi tạo...</span>
+            <span id="homeOfflineBadge" class="badge badge-green">📶 Chế độ Offline sẵn sàng</span>
+            <span class="badge badge-green">💾 Tự động lưu trên máy</span>
+          </div>
+        </div>
+
+        <!-- Quân Mã 3D trung tâm theo giao diện nhận diện LHPTCHESS -->
+        <div class="hero-knight-col" aria-hidden="true">
+          <img
+            src="./assets/hero-knight.png"
+            alt=""
+            class="hero-knight-img"
+            onerror="this.parentElement.style.display='none';"
+          />
+        </div>
+
+        <!-- Khung xem trước Bàn cờ phân tích trực tuyến -->
+        <div class="hero-preview-card">
+          <div class="hero-preview-head">
+            <div class="hero-preview-title">📊 Bàn cờ phân tích trực tuyến</div>
+            <span id="heroEngineChip" class="badge badge-blue">LHPTCHESS AI</span>
+          </div>
+
+          <div class="hero-preview-body">
+            <div id="heroMiniBoard" class="mini-board" aria-label="Bàn cờ minh họa"></div>
+
+            <div class="hero-preview-metrics">
+              <div>
+                <div style="font-size:0.82rem;font-weight:700;color:var(--text-muted);">Đánh giá thế cờ</div>
+                <div id="heroEvalVal" class="preview-eval-val">+0.00</div>
+                <div class="preview-eval-bar" style="margin-top:6px;">
+                  <div id="heroEvalFill" class="preview-eval-fill"></div>
+                </div>
+              </div>
+
+              <div>
+                <div style="font-size:0.82rem;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Gợi ý 3 nước tốt nhất:</div>
+                <ol id="heroTopMoves" class="preview-moves-list">
+                  <li><span>1. Đang tính...</span><span>→</span></li>
+                </ol>
+              </div>
+
+              <div class="preview-radar-box">
+                <div class="radar-circle" aria-hidden="true"></div>
+                <div>
+                  <div style="font-weight:800;font-size:0.88rem;color:var(--navy);">Radar cảnh báo</div>
+                  <div id="heroRadarText" style="font-size:0.78rem;color:var(--text-muted);">Phát hiện nước nguy hiểm từ đối thủ</div>
+                </div>
+              </div>
+
+              <button type="button" class="btn btn-soft btn-sm btn-block" id="btnOpenHeroSample">
+                Xem chi tiết trên bàn cờ →
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5 Thẻ Tính năng nổi bật -->
+      <h2 id="featuresSection" class="section-heading">⭐ Tính năng nổi bật</h2>
+      <div class="features-grid">
+        <article class="feature-card">
+          <div class="feature-icon">🎙️</div>
+          <h3>Gia sư huấn luyện AI</h3>
+          <p>Giải thích dễ hiểu bằng giọng nói tiếng Việt, tự đổi ký hiệu cờ sang lời nói và chỉnh được tốc độ.</p>
+          <button type="button" class="btn btn-primary btn-sm btn-block" data-nav="play" data-subtab="analysis">Khám phá →</button>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">📈</div>
+          <h3>Phân tích sâu</h3>
+          <p>Lõi phân tích LHPTCHESS AI chạy nền cực mượt, 3 mũi tên gợi ý Multi-PV và Radar cảnh báo đe dọa.</p>
+          <button type="button" class="btn btn-primary btn-sm btn-block" data-nav="play" data-subtab="review">Khám phá →</button>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">📒</div>
+          <h3>Rút kinh nghiệm</h3>
+          <p>Tải trận từ tài khoản Chess.com, chấm Accuracy và tự gom nước sai vào Sổ tay Blunder.</p>
+          <button type="button" class="btn btn-primary btn-sm btn-block" data-nav="practice">Khám phá →</button>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">🎓</div>
+          <h3>Luyện tập toàn diện</h3>
+          <p>48 khai cuộc ECO, tủ riêng, 12 bài giải chiến thuật, dựng bàn cờ FEN/PGN và luyện tàn cuộc bài bản.</p>
+          <button type="button" class="btn btn-primary btn-sm btn-block" data-nav="library">Khám phá →</button>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon">⚡</div>
+          <h3>Mượt mà, tiện lợi</h3>
+          <p>Dùng ngay trên điện thoại &amp; PC, kéo thả quân, 5 màu bàn cờ, tự lưu ván và hỗ trợ offline PWA.</p>
+          <button type="button" class="btn btn-primary btn-sm btn-block" data-nav="settings">Khám phá →</button>
+        </article>
+      </div>
+
+      <!-- Tra cứu nhanh Chess.com & Câu đố khởi động ngay trên Trang chủ -->
+      <div class="home-quick-grid">
+        <div class="card">
+          <h3 class="card-title">🔎 Tra cứu nhanh tài khoản Chess.com</h3>
+          <p style="margin:0 0 10px;font-size:0.88rem;color:var(--text-muted);">
+            Nhập tên tài khoản Chess.com để kéo lịch sử trận đấu theo từng tháng, tự xoay bàn đưa bạn xuống dưới và chấm Review chi tiết.
+          </p>
+          <form id="homeChessComForm" class="quick-inline-form">
+            <input
+              type="text"
+              id="homeChessComInput"
+              class="input"
+              maxlength="40"
+              placeholder="Ví dụ: Hikaru hoặc tên acc của bạn..."
+              autocomplete="username"
+            />
+            <button type="submit" class="btn btn-primary">Tìm trận →</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">🧩 Câu đố khởi động (Chess.com)</h3>
+          <p id="homePuzzleInfo" style="margin:0 0 10px;font-size:0.88rem;color:var(--text-muted);">
+            Tải câu đố mỗi ngày hoặc ngẫu nhiên từ Chess.com để giải ngay trên bàn cờ chính.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" id="btnHomeDailyPuzzle" class="btn btn-soft btn-sm">📅 Câu đố hôm nay</button>
+            <button type="button" id="btnHomeRandomPuzzle" class="btn btn-outline btn-sm">🎲 Câu đố ngẫu nhiên</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dải chân trang kêu gọi hành động -->
+      <div class="home-bottom-banner">
+        <div class="stats-strip">
+          <div class="stat-item">
+            <span class="stat-icon">⚙️</span>
+            <div>
+              <div class="stat-title">LHPTCHESS AI</div>
+              <div class="stat-sub">Chạy nền không đơ máy</div>
+            </div>
+          </div>
+          <div class="stat-item">
+            <span class="stat-icon">🏆</span>
+            <div>
+              <div class="stat-title">Review chuẩn xác</div>
+              <div class="stat-sub">Chấm ván &amp; FEN tùy chỉnh</div>
+            </div>
+          </div>
+          <div class="stat-item">
+            <span class="stat-icon">⚡</span>
+            <div>
+              <div class="stat-title">Miễn phí &amp; Offline</div>
+              <div class="stat-sub">Cài đặt như app thật</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cta-strip">
+          <div class="cta-slogan">Biến mỗi ván cờ thành bước tiến của bạn!</div>
+          <button type="button" class="btn btn-gold" data-nav="play">🚀 Trải nghiệm ngay →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         MÀN 2: BÀN CỜ CHÍNH, PHÂN TÍCH, GIA SƯ & REVIEW
+         ==================================================================== -->
+    <section id="screen-play" class="screen" aria-label="Bàn cờ phân tích">
+      <div class="play-layout">
+        <!-- Cột trái: Trạng thái Engine, Bàn cờ, Thanh tua & Nút thao tác -->
+        <div class="board-column">
+          <div class="engine-bar">
+            <div class="engine-meta">
+              <span id="engineStatusDot" class="badge badge-blue">Đang khởi tạo...</span>
+              <span id="engineRealName">LHPTCHESS AI</span>
+            </div>
+            <button type="button" id="btnStopEngine" class="btn btn-danger btn-sm">⏹ Dừng &amp; Đi ngay</button>
+            <div class="engine-subline">
+              <span id="engineDepthInfo">Độ sâu: --</span>
+              <span id="engineNodesInfo">Nút: --</span>
+              <span id="engineTimeInfo">Thời gian: --</span>
+              <span id="ponderStatusInfo">Ngầm: Tắt</span>
+            </div>
+          </div>
+
+          <!-- Banner chế độ Bài giải chiến thuật tương tác -->
+          <div id="puzzleBanner" class="puzzle-banner hidden">
+            <div class="puzzle-banner-info">
+              <div id="puzzleBannerTitle" class="puzzle-banner-title">🧩 Bài giải chiến thuật</div>
+              <div id="puzzleBannerSub" class="puzzle-banner-sub">Tìm nước đi tốt nhất trên bàn cờ!</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="btnPuzzleNext" class="btn btn-primary btn-sm hidden">Bài tiếp →</button>
+              <button type="button" id="btnPuzzleExit" class="btn btn-outline btn-sm">✕ Thoát bài</button>
+            </div>
+          </div>
+
+          <!-- Thông báo chế độ thử nhánh What-If -->
+          <div id="whatIfBanner" class="whatif-banner hidden">
+            <span>🧪 Đang thử nhánh What-If (biên bản gốc vẫn được giữ nguyên)</span>
+            <button type="button" id="btnExitWhatIf" class="btn btn-outline btn-sm">↩ Quay lại ván gốc</button>
+          </div>
+
+          <!-- Thanh người chơi phía trên -->
+          <div class="player-bar">
+            <div class="player-info">
+              <span id="topPlayerDot" class="player-dot black"></span>
+              <span id="topPlayerName" class="player-name">Đối thủ Đen</span>
+              <span id="topPlayerElo" class="player-elo hidden"></span>
+            </div>
+            <div class="player-bar-right">
+              <span id="topClock" class="chess-clock hidden">10:00</span>
+              <span id="topTurnPill" class="turn-pill">Đang chờ</span>
+            </div>
+          </div>
+
+          <!-- Thanh đánh giá dọc + Bàn cờ tương tác -->
+          <div class="board-stage">
+            <div class="eval-track" aria-label="Thanh đánh giá thế cờ">
+              <span id="evalLabelTop" class="eval-score-label top"></span>
+              <div id="evalWhiteFill" class="eval-white-fill"></div>
+              <span id="evalLabelBottom" class="eval-score-label bottom">0.0</span>
+            </div>
+
+            <div class="board-wrapper">
+              <div id="chessBoard" class="chess-board" role="grid" aria-label="Bàn cờ vua tương tác"></div>
+              <svg id="boardArrows" class="board-arrows" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <marker id="arrowGreen" markerWidth="4" markerHeight="4" refX="2.7" refY="2" orient="auto">
+                    <path d="M0,0 L4,2 L0,4 Z" fill="#16a34a" />
+                  </marker>
+                  <marker id="arrowOrange" markerWidth="4" markerHeight="4" refX="2.7" refY="2" orient="auto">
+                    <path d="M0,0 L4,2 L0,4 Z" fill="#f97316" />
+                  </marker>
+                  <marker id="arrowPurple" markerWidth="4" markerHeight="4" refX="2.7" refY="2" orient="auto">
+                    <path d="M0,0 L4,2 L0,4 Z" fill="#7c3aed" />
+                  </marker>
+                  <marker id="arrowRed" markerWidth="4" markerHeight="4" refX="2.7" refY="2" orient="auto">
+                    <path d="M0,0 L4,2 L0,4 Z" fill="#e53935" />
+                  </marker>
+                </defs>
+                <g id="arrowsLayer"></g>
+              </svg>
+
+              <!-- Hộp chọn quân phong cấp -->
+              <div id="promoOverlay" class="promo-overlay hidden">
+                <div class="promo-card">
+                  <div style="font-weight:800;color:var(--navy);">Chọn quân phong cấp</div>
+                  <div id="promoGrid" class="promo-grid"></div>
+                  <button type="button" id="btnCancelPromo" class="btn btn-soft btn-sm btn-block" style="margin-top:10px;">Hủy</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Thanh người chơi phía dưới -->
+          <div class="player-bar">
+            <div class="player-info">
+              <span id="bottomPlayerDot" class="player-dot white"></span>
+              <span id="bottomPlayerName" class="player-name">Bạn (Trắng)</span>
+              <span id="bottomPlayerElo" class="player-elo hidden"></span>
+            </div>
+            <div class="player-bar-right">
+              <span id="bottomClock" class="chess-clock hidden">10:00</span>
+              <span id="bottomTurnPill" class="turn-pill active-turn">Lượt đi</span>
+            </div>
+          </div>
+
+          <!-- Trạng thái kết thúc ván / chiếu -->
+          <div id="gameBanner" class="card hidden" style="padding:10px 14px;background:var(--primary-light);border-color:var(--primary);">
+            <strong id="gameBannerText" style="color:var(--navy);"></strong>
+          </div>
+
+          <!-- Thanh tua ván đấu & Tự phát -->
+          <div class="replay-bar">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.84rem;font-weight:700;color:var(--navy);">
+              <span id="replayStepLabel">Nước 0 / 0</span>
+              <select id="autoplaySpeedSelect" class="select" style="width:auto;min-height:36px;padding:4px 10px;" aria-label="Tốc độ tự phát lại">
+                <option value="1600">0.5x</option>
+                <option value="900" selected>1x</option>
+                <option value="450">2x</option>
+              </select>
+            </div>
+            <input type="range" id="replaySlider" class="replay-slider" min="0" max="0" value="0" aria-label="Thanh trượt tua ván đấu" />
+            <div class="replay-controls">
+              <button type="button" id="btnStepFirst" class="btn btn-soft btn-sm" title="Về đầu ván">⏮</button>
+              <button type="button" id="btnStepPrev" class="btn btn-soft btn-sm" title="Nước trước">◀</button>
+              <button type="button" id="btnAutoplay" class="btn btn-primary btn-sm" title="Tự phát lại">▶ Phát</button>
+              <button type="button" id="btnStepNext" class="btn btn-soft btn-sm" title="Nước sau">▶</button>
+              <button type="button" id="btnStepLast" class="btn btn-soft btn-sm" title="Tới cuối ván">⏭</button>
+              <button type="button" id="btnPlayFromHere" class="btn btn-outline btn-sm">🔁 Đánh từ đây</button>
+            </div>
+          </div>
+
+          <!-- Các nút thao tác chính (to, đều nhau) -->
+          <div class="board-actions-grid">
+            <button type="button" id="btnNewGame" class="btn btn-primary">✨ Ván mới</button>
+            <button type="button" id="btnUndo" class="btn btn-soft">↩ Đi lại</button>
+            <button type="button" id="btnFlip" class="btn btn-soft">🔄 Xoay bàn</button>
+            <button type="button" id="btnHint" class="btn btn-gold">💡 Gợi ý</button>
+            <button type="button" id="btnCopyPgn" class="btn btn-outline">📋 Chép PGN</button>
+            <button type="button" id="btnExportPng" class="btn btn-outline">🖼️ Xuất PNG</button>
+            <button type="button" id="btnSaveGameNow" class="btn btn-success">💾 Lưu ván</button>
+            <button type="button" id="btnAnalyzeNow" class="btn btn-primary">🔍 Phân tích</button>
+          </div>
+        </div>
+
+        <!-- Cột phải: Bảng điều khiển 4 tab -->
+        <div class="card">
+          <div class="panel-tabs" role="tablist">
+            <button type="button" class="panel-tab-btn active" data-subtab="analysis">📊 Phân tích</button>
+            <button type="button" class="panel-tab-btn" data-subtab="moves">📜 Biên bản</button>
+            <button type="button" class="panel-tab-btn" data-subtab="review">⭐ Review</button>
+            <button type="button" class="panel-tab-btn" data-subtab="quick">🎨 Tiện ích</button>
+          </div>
+
+          <!-- Subtab 1: Phân tích, Chiến thuật & Gia sư giọng nói -->
+          <div id="subpanel-analysis" class="subpanel active">
+            <!-- Gia sư huấn luyện giọng nói tiếng Việt -->
+            <div class="tutor-box">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <strong style="color:var(--navy);">🎙️ Gia sư giọng nói tiếng Việt</strong>
+                <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.84rem;font-weight:700;cursor:pointer;">
+                  <input type="checkbox" id="chkVoiceAuto" checked />
+                  Tự đọc
+                </label>
+              </div>
+              <div id="tutorCommentText" class="tutor-text">
+                Chào bạn! Hãy đi một nước cờ hoặc tải ván đấu từ Chess.com, gia sư sẽ giải thích rõ ràng bằng tiếng Việt.
+              </div>
+              <div class="tutor-controls">
+                <button type="button" id="btnSpeakNow" class="btn btn-primary btn-sm">🔊 Đọc lời giảng</button>
+                <button type="button" id="btnStopSpeak" class="btn btn-soft btn-sm">🔇 Im lặng</button>
+                <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:150px;">
+                  <span style="font-size:0.8rem;font-weight:700;white-space:nowrap;">Tốc độ <strong id="voiceRateBadge">1.0x</strong></span>
+                  <input type="range" id="voiceRateQuick" min="0.6" max="1.8" step="0.1" value="1.0" style="width:100%;accent-color:var(--primary);" aria-label="Tốc độ giọng đọc" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Chế độ đấu Bot tùy chọn, Nhịp phân tích & Đồng hồ thi đấu -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div class="field-group" style="margin:0;">
+                <label class="field-label" for="playModeSelect">Chế độ chơi</label>
+                <select id="playModeSelect" class="select">
+                  <option value="analysis">Phân tích tự do (2 bên)</option>
+                  <option value="vs-white">Đấu Bot LHPT (Bạn cầm Trắng)</option>
+                  <option value="vs-black">Đấu Bot LHPT (Bạn cầm Đen)</option>
+                </select>
+              </div>
+              <div class="field-group" style="margin:0;">
+                <label class="field-label" for="botLevelSelect">Cấp độ Bot LHPT</label>
+                <select id="botLevelSelect" class="select">
+                  <option value="400">Tập sự (400 Elo)</option>
+                  <option value="800">Cơ bản (800 Elo)</option>
+                  <option value="1200">Câu lạc bộ (1200 Elo)</option>
+                  <option value="1600" selected>Chiến thuật (1600 Elo)</option>
+                  <option value="2000">Kiện tướng (2000 Elo)</option>
+                  <option value="2500">Đại kiện tướng (2500 Elo)</option>
+                  <option value="max">LHPT Tối thượng (Tối đa)</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div class="field-group" style="margin:0;">
+                <label class="field-label" for="clockPresetSelect">⏱️ Đồng hồ thi đấu</label>
+                <select id="clockPresetSelect" class="select">
+                  <option value="none" selected>Không giới hạn</option>
+                  <option value="1+0">Siêu chớp 1+0</option>
+                  <option value="2+1">Siêu chớp 2+1</option>
+                  <option value="3+0">Chớp 3+0</option>
+                  <option value="3+2">Chớp 3+2</option>
+                  <option value="5+0">Chớp 5+0</option>
+                  <option value="10+0">Cờ nhanh 10+0</option>
+                  <option value="15+10">Cờ nhanh 15+10</option>
+                  <option value="30+0">Cờ tiêu chuẩn 30+0</option>
+                </select>
+              </div>
+              <div class="field-group" style="margin:0;">
+                <label class="field-label" for="timePresetSelect">Nhịp tính LHPTCHESS AI</label>
+                <select id="timePresetSelect" class="select">
+                  <option value="blitz">Nhanh (~0.6s)</option>
+                  <option value="rapid" selected>Cân bằng (~1.5s)</option>
+                  <option value="deep">Sâu (~3.5s)</option>
+                  <option value="max">Tối đa (~5s)</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="clockControlsRow" class="clock-controls-row hidden">
+              <button type="button" id="btnClockPause" class="btn btn-soft btn-sm">⏸ Tạm dừng đồng hồ</button>
+              <button type="button" id="btnClockReset" class="btn btn-outline btn-sm">↺ Đặt lại giờ</button>
+            </div>
+
+            <div class="toggle-grid">
+              <button type="button" id="btnTogglePrecision" class="toggle-chip on">🎯 Chính xác (#1)</button>
+              <button type="button" id="btnToggleFastWin" class="toggle-chip">⚡ Thắng nhanh</button>
+              <button type="button" id="btnTogglePonder" class="toggle-chip">🧠 Ngầm: Tắt</button>
+              <button type="button" id="btnToggleAntiDraw" class="toggle-chip">🔥 Chống hòa: Tắt</button>
+            </div>
+
+            <!-- 3 Nhánh Multi-PV -->
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                <strong style="font-size:0.92rem;color:var(--navy);">🎯 3 gợi ý hàng đầu (Multi-PV)</strong>
+                <span style="font-size:0.78rem;color:var(--text-muted);">Bấm để đi thử</span>
+              </div>
+              <div id="pvList" class="pv-list">
+                <div class="pv-item">
+                  <span class="pv-rank r1">1</span>
+                  <div class="pv-line">Bấm "Phân tích" hoặc đi 1 nước để LHPTCHESS AI bắt đầu tính...</div>
+                  <span class="pv-score">0.00</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Radar cảnh báo đe dọa -->
+            <div class="preview-radar-box">
+              <div class="radar-circle" aria-hidden="true"></div>
+              <div style="flex:1;">
+                <div style="font-weight:800;font-size:0.9rem;color:#b91c1c;">Radar cảnh báo đe dọa</div>
+                <div id="radarThreatText" style="font-size:0.84rem;color:var(--text);">
+                  Chưa phát hiện đe dọa nguy hiểm tức thì.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtab 2: Biên bản ván đấu & Tủ khai cuộc -->
+          <div id="subpanel-moves" class="subpanel">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span id="openingStatusBadge" class="badge badge-blue">📖 Chưa xác định khai cuộc</span>
+              <button type="button" id="btnSaveRepertoireFromGame" class="btn btn-soft btn-sm">⭐ Lưu vào Tủ riêng</button>
+            </div>
+
+            <div id="movesTable" class="moves-table" aria-label="Danh sách nước đi">
+              <div style="padding:14px;text-align:center;color:var(--text-muted);font-size:0.88rem;">
+                Chưa có nước đi nào. Kéo thả hoặc chạm quân trên bàn cờ để bắt đầu.
+              </div>
+            </div>
+
+            <div class="field-group" style="margin:0;">
+              <label class="field-label" for="currentFenInput">FEN thế cờ hiện tại</label>
+              <div style="display:flex;gap:6px;">
+                <input type="text" id="currentFenInput" class="input" readonly />
+                <button type="button" id="btnCopyFen" class="btn btn-soft btn-sm">Chép</button>
+              </div>
+            </div>
+
+            <div class="field-group" style="margin:0;">
+              <label class="field-label" for="quickImportInput">Dán nhanh FEN hoặc PGN</label>
+              <textarea id="quickImportInput" class="textarea" placeholder="Dán chuỗi FEN hoặc biên bản PGN vào đây..."></textarea>
+              <button type="button" id="btnQuickImport" class="btn btn-primary btn-sm" style="margin-top:6px;">📥 Nạp lên bàn cờ</button>
+            </div>
+          </div>
+
+          <!-- Subtab 3: Review ván đấu LHPTCHESS AI -->
+          <div id="subpanel-review" class="subpanel">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+              <div>
+                <strong style="color:var(--navy);">⭐ Chấm ván đấu toàn diện</strong>
+                <div id="reviewEngineNote" style="font-size:0.8rem;color:var(--text-muted);">
+                  Chấm từng nước bằng LHPTCHESS AI (nhận diện sách khai cuộc, !!, !, ★, ?!, ?, ✕, ??).
+                </div>
+              </div>
+              <button type="button" id="btnStartReview" class="btn btn-primary btn-sm">⚡ Chấm cả ván</button>
+            </div>
+
+            <div id="reviewProgressWrap" class="hidden">
+              <div style="display:flex;justify-content:space-between;font-size:0.82rem;font-weight:700;margin-bottom:4px;">
+                <span id="reviewProgressLabel">Đang phân tích nước 0/0...</span>
+                <button type="button" id="btnCancelReview" style="color:var(--danger);font-weight:800;">Hủy</button>
+              </div>
+              <div class="progress-bar">
+                <div id="reviewProgressFill" class="progress-fill"></div>
+              </div>
+            </div>
+
+            <div id="reviewOpeningBox" class="review-opening-box hidden"></div>
+
+            <div class="review-summary-grid">
+              <div class="acc-box">
+                <div id="reviewWhiteLabel" style="font-size:0.82rem;font-weight:700;color:var(--text-muted);">Trắng</div>
+                <div id="reviewWhiteAcc" class="acc-val">--%</div>
+                <div id="reviewWhiteStats" style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">!! 0 • ! 0 • ? 0 • ?? 0</div>
+              </div>
+              <div class="acc-box">
+                <div id="reviewBlackLabel" style="font-size:0.82rem;font-weight:700;color:var(--text-muted);">Đen</div>
+                <div id="reviewBlackAcc" class="acc-val">--%</div>
+                <div id="reviewBlackStats" style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">!! 0 • ! 0 • ? 0 • ?? 0</div>
+              </div>
+            </div>
+
+            <div>
+              <strong style="font-size:0.9rem;color:var(--navy);display:block;margin-bottom:6px;">Các nước bước ngoặt &amp; lỗi sai</strong>
+              <div id="reviewHighlightsList" class="game-list" style="max-height:240px;">
+                <div style="padding:12px;text-align:center;color:var(--text-muted);font-size:0.86rem;">
+                  Chưa chạy Review. Hãy chơi một ván hoặc tải ván từ Chess.com rồi bấm "Chấm cả ván".
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtab 4: Tiện ích nhanh (Màu bàn cờ, Âm thanh, Pin) -->
+          <div id="subpanel-quick" class="subpanel">
+            <div>
+              <strong style="font-size:0.92rem;color:var(--navy);display:block;margin-bottom:8px;">🎨 Đổi màu bàn cờ</strong>
+              <div class="theme-picker-grid" data-theme-group="quick">
+                <button type="button" class="theme-swatch-btn active" data-theme-pick="wood">
+                  <span class="swatch-squares"><span style="background:#f0d9b5"></span><span style="background:#b58863"></span></span>
+                  Gỗ cổ điển
+                </button>
+                <button type="button" class="theme-swatch-btn" data-theme-pick="green">
+                  <span class="swatch-squares"><span style="background:#eeeed2"></span><span style="background:#769656"></span></span>
+                  Xanh giải đấu
+                </button>
+                <button type="button" class="theme-swatch-btn" data-theme-pick="blue">
+                  <span class="swatch-squares"><span style="background:#e7f1fc"></span><span style="background:#4c83c4"></span></span>
+                  Xanh LHPT
+                </button>
+                <button type="button" class="theme-swatch-btn" data-theme-pick="marble">
+                  <span class="swatch-squares"><span style="background:#f1f5f9"></span><span style="background:#7d90a6"></span></span>
+                  Đá xám sáng
+                </button>
+                <button type="button" class="theme-swatch-btn" data-theme-pick="dark">
+                  <span class="swatch-squares"><span style="background:#6b7d94"></span><span style="background:#334155"></span></span>
+                  Tối dịu mắt
+                </button>
+              </div>
+            </div>
+
+            <div class="toggle-grid">
+              <button type="button" id="btnQuickSound" class="toggle-chip on">🔊 Âm thanh: Bật</button>
+              <button type="button" id="btnQuickHaptics" class="toggle-chip on">📳 Rung Android: Bật</button>
+              <button type="button" id="btnQuickBattery" class="toggle-chip">🔋 Tiết kiệm pin: Tắt</button>
+              <button type="button" id="btnQuickWakeLock" class="toggle-chip">☀️ Giữ sáng: Tắt</button>
+            </div>
+
+            <button type="button" id="btnToggleArrows" class="btn btn-soft btn-block">
+              🏹 Hiện mũi tên Multi-PV &amp; Radar: Đang bật
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         MÀN 3: LUYỆN TẬP (CHESS.COM, BÀI GIẢI CHIẾN THUẬT, SỔ TAY BLUNDER, TÀN CUỘC)
+         ==================================================================== -->
+    <section id="screen-practice" class="screen" aria-label="Luyện tập và tra cứu Chess.com">
+      <div class="grid-2">
+        <!-- Tra cứu tài khoản Chess.com -->
+        <div class="card">
+          <h2 class="card-title">🔎 Tra cứu trận đấu Chess.com</h2>
+          <form id="chessComForm" class="quick-inline-form" style="margin-bottom:10px;">
+            <input
+              type="text"
+              id="chessComUsername"
+              class="input"
+              maxlength="40"
+              placeholder="Nhập tên tài khoản Chess.com..."
+            />
+            <button type="submit" id="btnFetchChessCom" class="btn btn-primary">Tải trận</button>
+          </form>
+
+          <!-- Lịch sử acc đã tra -->
+          <div id="recentAccountsRow" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;"></div>
+
+          <!-- Bộ lọc thể thức & kết quả -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+            <select id="filterTimeClass" class="select">
+              <option value="all">Mọi thể thức</option>
+              <option value="bullet">Bullet</option>
+              <option value="blitz">Blitz</option>
+              <option value="rapid">Rapid</option>
+              <option value="daily">Daily</option>
+            </select>
+            <select id="filterResult" class="select">
+              <option value="all">Mọi kết quả</option>
+              <option value="win">Chỉ trận Thắng</option>
+              <option value="loss">Chỉ trận Thua</option>
+              <option value="draw">Chỉ trận Hòa</option>
+            </select>
+          </div>
+
+          <div id="chessComMeta" style="font-size:0.84rem;color:var(--text-muted);margin-bottom:8px;">
+            Chưa tải tài khoản nào. Hỗ trợ phân trang từng tháng từ mới nhất về cũ.
+          </div>
+
+          <div id="chessComGamesList" class="game-list"></div>
+
+          <button type="button" id="btnLoadOlderMonth" class="btn btn-soft btn-sm btn-block hidden" style="margin-top:10px;">
+            ⬇️ Tải thêm tháng cũ hơn
+          </button>
+        </div>
+
+        <!-- Sổ tay Blunder & Câu đố Chess.com -->
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+              <h2 class="card-title" style="margin:0;">📒 Sổ tay Blunder</h2>
+              <span id="blunderCountBadge" class="badge badge-red">0 bài</span>
+            </div>
+            <p style="margin:0 0 10px;font-size:0.86rem;color:var(--text-muted);">
+              Các nước sai nghiêm trọng (??, ?) trong quá trình Review sẽ tự động gom vào đây để bạn luyện sửa sai bất cứ lúc nào.
+            </p>
+            <div id="blunderList" class="blunder-list"></div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">🧩 Câu đố Chess.com</h2>
+            <p id="practicePuzzleDesc" style="margin:0 0 10px;font-size:0.86rem;color:var(--text-muted);">
+              Lấy câu đố chiến thuật trực tiếp từ Chess.com PubAPI và giải trên bàn cờ chính.
+            </p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button type="button" id="btnPracticeDailyPuzzle" class="btn btn-primary btn-sm">📅 Câu đố hằng ngày</button>
+              <button type="button" id="btnPracticeRandomPuzzle" class="btn btn-outline btn-sm">🎲 Câu đố ngẫu nhiên</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 12 Bài giải chiến thuật tương tác (Chấm đúng/sai từng nước, dùng được cả Offline) -->
+      <div class="card" style="margin-top:14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 class="card-title" style="margin:0;">🎯 Bài giải chiến thuật LHPTCHESS (Chấm từng nước)</h2>
+          <span id="puzzleSolvedBadge" class="badge badge-green">0 / 12 đã giải</span>
+        </div>
+        <p style="margin:0 0 12px;font-size:0.86rem;color:var(--text-muted);">
+          Tự chấm từng nước đi trực tiếp trên bàn cờ, tự đi nước đáp trả của đối thủ và dùng được hoàn toàn khi không có mạng.
+        </p>
+        <div id="tacticPuzzlesList" class="puzzle-grid-list"></div>
+      </div>
+
+      <!-- Luyện tàn cuộc cùng LHPTCHESS AI -->
+      <div class="card" style="margin-top:14px;">
+        <h2 class="card-title">🏁 Luyện Tàn Cuộc cùng LHPTCHESS AI</h2>
+        <p style="margin:0 0 12px;font-size:0.88rem;color:var(--text-muted);">
+          10 thế cờ tàn cuộc kinh điển — nạp thẳng lên bàn cờ chính để đấu và nhận phân tích chi tiết từ LHPTCHESS AI.
+        </p>
+        <div id="endgameDrillsList" class="endgame-list"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         MÀN 4: KHO TỦ SÁCH KHAI CUỘC & DỰNG BÀN CỜ (BOARD EDITOR)
+         ==================================================================== -->
+    <section id="screen-library" class="screen" aria-label="Kho tủ sách khai cuộc và dựng bàn cờ">
+      <div class="grid-2">
+        <!-- Sách khai cuộc Đại kiện tướng -->
+        <div class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h2 class="card-title" style="margin:0;">📖 Kho khai cuộc ECO</h2>
+              <span id="openingCountBadge" class="badge badge-blue">48 bài</span>
+            </div>
+            <select id="openingSideFilter" class="select" style="width:auto;min-height:38px;">
+              <option value="all">Cả Trắng &amp; Đen</option>
+              <option value="w">Phe Trắng (24)</option>
+              <option value="b">Phe Đen (24)</option>
+            </select>
+          </div>
+          <div style="margin-bottom:10px;">
+            <input type="search" id="openingSearchInput" class="input" placeholder="Tìm tên khai cuộc hoặc mã ECO (vd: Sicilian, London, C50)..." />
+          </div>
+          <div id="gmOpeningsList" class="opening-list"></div>
+        </div>
+
+        <!-- Tủ khai cuộc cá nhân (My Repertoire) -->
+        <div class="card">
+          <h2 class="card-title">⭐ Tủ khai cuộc riêng (My Repertoire)</h2>
+          <p style="margin:0 0 10px;font-size:0.86rem;color:var(--text-muted);">
+            Lưu lại các chuỗi nước tủ của riêng bạn. Khi đánh, hệ thống sẽ báo nếu đối thủ đi lệch bài tủ.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <input type="text" id="newRepNameInput" class="input" maxlength="50" placeholder="Tên bài tủ (vd: Bẫy Ý của tôi)..." style="flex:1 1 180px;" />
+            <button type="button" id="btnAddRepFromCurrent" class="btn btn-primary btn-sm">+ Lưu từ bàn cờ hiện tại</button>
+          </div>
+          <div id="myRepertoireList" class="opening-list"></div>
+        </div>
+      </div>
+
+      <!-- Board Editor: Xếp thế cờ bất kỳ & Nạp FEN/PGN -->
+      <div class="card" style="margin-top:14px;">
+        <h2 class="card-title">🛠️ Dựng bàn cờ nhanh (Board Editor)</h2>
+        <div class="grid-2">
+          <div>
+            <div class="board-wrapper" style="max-width:380px;margin:0 auto;">
+              <div id="editorBoard" class="chess-board" aria-label="Bàn cờ dựng thế cờ"></div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div class="field-label">Chọn quân cờ rồi chạm vào ô để đặt:</div>
+            <div id="editorPalette" class="editor-palette"></div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div class="field-group" style="margin:0;">
+                <label class="field-label" for="editorTurnSelect">Bên đi trước</label>
+                <select id="editorTurnSelect" class="select">
+                  <option value="w">Trắng đi trước</option>
+                  <option value="b">Đen đi trước</option>
+                </select>
+              </div>
+              <div class="field-group" style="margin:0;">
+                <span class="field-label">Quyền nhập thành</span>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:8px;font-weight:700;font-size:0.88rem;">
+                  <label><input type="checkbox" id="edCastleK" checked /> K</label>
+                  <label><input type="checkbox" id="edCastleQ" checked /> Q</label>
+                  <label><input type="checkbox" id="edCastlek" checked /> k</label>
+                  <label><input type="checkbox" id="edCastleq" checked /> q</label>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button type="button" id="btnEditorStartPos" class="btn btn-soft btn-sm">♟️ Thế cờ ban đầu</button>
+              <button type="button" id="btnEditorClear" class="btn btn-danger btn-sm">🧹 Xóa trắng (giữ 2 Vua)</button>
+            </div>
+
+            <div class="field-group" style="margin:0;">
+              <label class="field-label" for="editorFenInput">Chuỗi FEN từ Board Editor</label>
+              <input type="text" id="editorFenInput" class="input" />
+            </div>
+
+            <button type="button" id="btnApplyEditorToBoard" class="btn btn-primary btn-block">
+              📊 Phân tích thế cờ này trên bàn cờ chính →
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         MÀN 5: CÀI ĐẶT, SAO LƯU JSON & CHẨN ĐOÁN HỆ THỐNG
+         ==================================================================== -->
+    <section id="screen-settings" class="screen" aria-label="Cài đặt và hệ thống">
+      <div class="grid-2">
+        <!-- Giao diện & Gia sư giọng nói -->
+        <div class="card">
+          <h2 class="card-title">🎨 Màu bàn cờ &amp; Gia sư giọng nói</h2>
+          <div class="theme-picker-grid" data-theme-group="settings" style="margin-bottom:14px;">
+            <button type="button" class="theme-swatch-btn active" data-theme-pick="wood">
+              <span class="swatch-squares"><span style="background:#f0d9b5"></span><span style="background:#b58863"></span></span>
+              Gỗ cổ điển
+            </button>
+            <button type="button" class="theme-swatch-btn" data-theme-pick="green">
+              <span class="swatch-squares"><span style="background:#eeeed2"></span><span style="background:#769656"></span></span>
+              Xanh giải đấu
+            </button>
+            <button type="button" class="theme-swatch-btn" data-theme-pick="blue">
+              <span class="swatch-squares"><span style="background:#e7f1fc"></span><span style="background:#4c83c4"></span></span>
+              Xanh LHPT
+            </button>
+            <button type="button" class="theme-swatch-btn" data-theme-pick="marble">
+              <span class="swatch-squares"><span style="background:#f1f5f9"></span><span style="background:#7d90a6"></span></span>
+              Đá xám sáng
+            </button>
+            <button type="button" class="theme-swatch-btn" data-theme-pick="dark">
+              <span class="swatch-squares"><span style="background:#6b7d94"></span><span style="background:#334155"></span></span>
+              Tối dịu mắt
+            </button>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="voiceSelect">Chọn giọng đọc (ưu tiên tiếng Việt)</label>
+            <select id="voiceSelect" class="select">
+              <option value="">Tự động chọn giọng tiếng Việt</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="voiceRateSettings">
+              Tốc độ giọng đọc: <strong id="voiceRateSettingsVal">1.0x</strong>
+            </label>
+            <input type="range" id="voiceRateSettings" min="0.6" max="1.8" step="0.1" value="1.0" style="width:100%;accent-color:var(--primary);" />
+          </div>
+
+          <button type="button" id="btnTestVoice" class="btn btn-soft btn-sm">
+            🔊 Nghe thử: "Mã vào f3, Nhập thành gần, Hậu ăn d5 chiếu!"
+          </button>
+        </div>
+
+        <!-- Sao lưu JSON & Pin/Màn hình -->
+        <div class="card">
+          <h2 class="card-title">💾 Lưu trên máy &amp; Sao lưu JSON</h2>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+            <button type="button" id="btnExportJson" class="btn btn-soft btn-sm">📤 Xuất file JSON</button>
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              📥 Nhập file JSON
+              <input type="file" id="importJsonFile" accept="application/json" class="hidden" />
+            </label>
+            <button type="button" id="btnResetLocalData" class="btn btn-danger btn-sm">🗑️ Xóa dữ liệu máy</button>
+          </div>
+          <p style="margin:0;font-size:0.84rem;color:var(--text-muted);">
+            Mọi thay đổi tự động lưu trên trình duyệt. Muốn chuyển ván đấu, tủ khai cuộc riêng, Sổ tay Blunder, danh sách tài khoản Chess.com, màu bàn cờ và giọng đọc sang máy khác, chỉ cần Xuất file JSON rồi Nhập lại trên máy kia.
+          </p>
+        </div>
+
+        <!-- Kiểm tra toàn hệ thống -->
+        <div class="card" style="grid-column: 1 / -1;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+            <h2 class="card-title" style="margin:0;">🩺 Chẩn đoán hệ thống</h2>
+            <button type="button" id="btnRunDiagnostics" class="btn btn-primary btn-sm">⚡ Chạy kiểm tra</button>
+          </div>
+          <div id="diagnosticsList" class="diag-list">
+            <div class="diag-row">
+              <span>Nhấn "Chạy kiểm tra" để kiểm định lõi cờ, LHPTCHESS AI, đồng hồ, PWA và bộ nhớ trình duyệt.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================================================================
+       THANH ĐIỀU HƯỚNG DƯỚI ĐÁY CHO ĐIỆN THOẠI (5 NÚT TO DỄ CHẠM)
+       ====================================================================== -->
+  <nav class="mobile-bottom-nav" aria-label="Điều hướng di động">
+    <button type="button" class="mob-nav-btn active" data-nav="home">
+      <span class="mob-icon">🏠</span>
+      <span>Trang chủ</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-nav="play">
+      <span class="mob-icon">📊</span>
+      <span>Phân tích</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-nav="practice">
+      <span class="mob-icon">🎓</span>
+      <span>Luyện tập</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-nav="library">
+      <span class="mob-icon">📖</span>
+      <span>Tủ sách</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-nav="settings">
+      <span class="mob-icon">⚙️</span>
+      <span>Cài đặt</span>
+    </button>
+  </nav>
+
+  <!-- Scripts nội bộ (Không dùng CDN bên ngoài để hỗ trợ Offline PWA) -->
+  <script src="./chess-core.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

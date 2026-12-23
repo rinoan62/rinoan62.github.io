@@ -1,0 +1,26 @@
+{
+  "name": "LHPTCHESS — Học cờ, phân tích & tiến bộ mỗi ngày",
+  "short_name": "LHPTCHESS",
+  "description": "Ứng dụng cờ vua web miễn phí thuộc LHPT: phân tích Stockfish 19, gia sư giọng nói tiếng Việt, tra cứu Chess.com và chạy offline.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#eaf3ff",
+  "theme_color": "#0b74ff",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
