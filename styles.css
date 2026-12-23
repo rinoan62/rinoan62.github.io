@@ -1,5 +1,5 @@
 /* ==========================================================================
-   LHPTCHESS v6.3 — Custom Stylesheet (Không dùng Tailwind CDN)
+   LHPTCHESS v6.4 — Custom Stylesheet (Không dùng Tailwind CDN)
    Thiết kế theo giao diện sáng xanh dương – trắng & nhận diện LHPT
    Ưu tiên trải nghiệm điện thoại: nút to dễ chạm, không vỡ khung
    ========================================================================== */
@@ -2035,5 +2035,333 @@ img {
 
   .hero-knight-col {
     display: flex;
+  }
+}
+
+
+/* ==========================================================================
+   LHPTCHESS v6.4 — GAME REVIEW CARD & THANH GIA SƯ REVIEW GIỌNG NÓI
+   ========================================================================== */
+
+.tag-tricky { background: #f3e8ff; color: #7e22ce; }
+
+.gr-card {
+  background: linear-gradient(180deg, #2b2926 0%, #21201e 100%);
+  color: #f3f4f6;
+  border-radius: 20px;
+  padding: 16px 14px 16px;
+  box-shadow: 0 12px 28px rgba(12, 20, 38, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gr-top-row {
+  display: grid;
+  grid-template-columns: 1fr 104px 104px;
+  align-items: end;
+  gap: 8px;
+}
+
+.gr-acc-row {
+  display: grid;
+  grid-template-columns: 1fr 104px 104px;
+  align-items: center;
+  gap: 8px;
+}
+
+.gr-row-label {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #e5e7eb;
+}
+
+.gr-player-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gr-player-name {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #ffffff;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.gr-avatar {
+  width: 62px;
+  height: 62px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  font-weight: 900;
+  overflow: hidden;
+  border: 2.5px solid rgba(255, 255, 255, 0.18);
+  background: #3a3734;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.gr-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gr-avatar-white {
+  background: linear-gradient(145deg, #f8fafc, #dbeafe);
+  color: #0f172a;
+}
+
+.gr-avatar-black {
+  background: linear-gradient(145deg, #3b3835, #1f1d1b);
+  color: #f8fafc;
+}
+
+.gr-avatar.gr-winner {
+  border-color: #81b64c;
+  box-shadow: 0 0 0 2px rgba(129, 182, 76, 0.35);
+}
+
+.gr-acc-cell {
+  display: flex;
+  justify-content: center;
+}
+
+.gr-acc-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 82px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.gr-acc-white {
+  background: #ffffff;
+  color: #1f2937;
+}
+
+.gr-acc-black {
+  background: #3d3a37;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.gr-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.09);
+  margin: 2px 0;
+}
+
+.gr-stats-list,
+.gr-extra-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.gr-stat-row {
+  display: grid;
+  grid-template-columns: 1fr 48px 34px 48px;
+  align-items: center;
+  gap: 6px;
+}
+
+.gr-stat-label {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #e5e7eb;
+}
+
+.gr-stat-num {
+  font-size: 1.12rem;
+  font-weight: 900;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-badge-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gr-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.gr-skill     { background: #e8b931; color: #ffffff; font-size: 0.92rem; }
+.gr-brilliant { background: #1baca6; }
+.gr-great     { background: #5c8bb0; }
+.gr-tricky    { background: #9b59b6; }
+.gr-best      { background: #81b64c; font-size: 0.92rem; }
+.gr-book      { background: #a88865; font-size: 0.78rem; }
+.gr-good      { background: #96af8b; }
+.gr-inacc     { background: #f7c631; color: #1f2937; }
+.gr-mistake   { background: #e58f2a; }
+.gr-miss      { background: #ff7769; }
+.gr-blunder   { background: #ca3431; }
+
+.gr-col-gold      { color: #f5c842; }
+.gr-col-brilliant { color: #26c2bc; }
+.gr-col-great     { color: #74a9d8; }
+.gr-col-tricky    { color: #b975dc; }
+.gr-col-best      { color: #96bc4b; }
+.gr-col-book      { color: #c7a987; }
+.gr-col-good      { color: #a8c29d; }
+.gr-col-inacc     { color: #f7c631; }
+.gr-col-mistake   { color: #f09c3b; }
+.gr-col-miss      { color: #ff7769; }
+.gr-col-blunder   { color: #ef4444; }
+
+.gr-expand-btn {
+  width: 100%;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9ca3af;
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1;
+  border-radius: 10px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.gr-expand-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+.gr-continue-btn {
+  width: 100%;
+  min-height: 50px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #8ec555 0%, #7cb046 100%);
+  color: #ffffff;
+  font-size: 1.12rem;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  box-shadow: 0 5px 0 #537c2b, 0 10px 20px rgba(0, 0, 0, 0.25);
+  transition: transform 0.1s ease, filter 0.15s ease;
+  margin-top: 2px;
+}
+
+.gr-continue-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 3px 0 #537c2b;
+}
+
+.gr-continue-btn:hover {
+  filter: brightness(1.05);
+}
+
+/* Thanh Gia sư Review từng nước ngay phía trên bàn cờ */
+.review-coach-bar {
+  background: linear-gradient(135deg, #1f242d 0%, #2b313c 100%);
+  color: #f8fafc;
+  border-radius: 16px;
+  padding: 11px 12px;
+  border: 1.5px solid rgba(129, 182, 76, 0.48);
+  box-shadow: 0 8px 20px rgba(12, 20, 38, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.rcb-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.rcb-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.rcb-move {
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #ffffff;
+  margin-bottom: 2px;
+}
+
+.rcb-text {
+  font-size: 0.84rem;
+  color: #d1d5db;
+  line-height: 1.4;
+}
+
+.rcb-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.rcb-btn {
+  min-height: 38px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 800;
+  transition: background 0.15s ease;
+}
+
+.rcb-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.rcb-btn-voice {
+  background: rgba(11, 116, 255, 0.35);
+}
+
+.rcb-btn-next {
+  background: #81b64c;
+  color: #ffffff;
+}
+
+@media (max-width: 420px) {
+  .gr-top-row,
+  .gr-acc-row {
+    grid-template-columns: 1fr 88px 88px;
+  }
+
+  .gr-avatar {
+    width: 54px;
+    height: 54px;
+  }
+
+  .gr-acc-pill {
+    min-width: 74px;
+    font-size: 1.12rem;
   }
 }

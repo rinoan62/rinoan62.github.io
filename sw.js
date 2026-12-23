@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lhptchess-v6-3-gh-offline';
+const CACHE_NAME = 'lhptchess-v6-4-gh-offline';
 
 const CORE_ASSETS = [
   './',

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   LHPTCHESS v6.3 — app.js
+   LHPTCHESS v6.4 — app.js
    - Điều phối Stockfish 19 Lite (engine/stockfish-19-lite-single.js) và
      FallbackAI Worker (fallback-worker.js) hoàn toàn chạy nền (Web Worker).
    - Loại bỏ kết quả phân tích cũ ngay khi thế cờ thay đổi (reqId + FEN).
@@ -158,6 +158,7 @@
     reviewGameKey: '',
     reviewResults: [], // index i tương ứng sau nước mainGame.history[i]
     reviewSummary: null,
+    reviewCoachOpen: false,
 
     // Dữ liệu cá nhân lưu cục bộ & đồng bộ Cloud
     recentAccounts: [],
@@ -529,10 +530,15 @@
      ------------------------------------------------------------------------ */
   const VoiceTutor = {
     voices: [],
+    unlocked: false,
+    speakTimer: null,
+    activeUtter: null,
+    avatarCache: new Map(),
 
     loadVoices() {
       if (!('speechSynthesis' in window)) return;
       const list = window.speechSynthesis.getVoices() || [];
+      if (!list.length) return;
       this.voices = list.slice().sort((a, b) => {
         const aVi = (a.lang || '').toLowerCase().startsWith('vi') ? 0 : 1;
         const bVi = (b.lang || '').toLowerCase().startsWith('vi') ? 0 : 1;
@@ -540,6 +546,23 @@
         return (a.name || '').localeCompare(b.name || '');
       });
       this.populateSelect();
+    },
+
+    // Mở khóa Web Speech trên Chrome Android ngay trong thao tác chạm của người dùng
+    unlock() {
+      if (!('speechSynthesis' in window)) return;
+      try {
+        if (!this.voices.length) this.loadVoices();
+        window.speechSynthesis.resume();
+        if (!this.unlocked) {
+          const warm = new SpeechSynthesisUtterance(' ');
+          warm.volume = 0;
+          warm.rate = 2;
+          warm.lang = 'vi-VN';
+          window.speechSynthesis.speak(warm);
+          this.unlocked = true;
+        }
+      } catch (_) {}
     },
 
     populateSelect() {
@@ -556,12 +579,16 @@
     },
 
     pickVoice() {
+      if (!this.voices.length && 'speechSynthesis' in window) {
+        this.loadVoices();
+      }
       if (!this.voices.length) return null;
       if (state.voiceUri) {
         const chosen = this.voices.find((v) => v.voiceURI === state.voiceUri);
         if (chosen) return chosen;
       }
       return (
+        this.voices.find((v) => (v.lang || '').toLowerCase() === 'vi-vn' && /google|viet/i.test(v.name || '')) ||
         this.voices.find((v) => (v.lang || '').toLowerCase() === 'vi-vn') ||
         this.voices.find((v) => (v.lang || '').toLowerCase().startsWith('vi')) ||
         null
@@ -591,23 +618,64 @@
         if (force) toast('Trình duyệt này chưa hỗ trợ đọc giọng nói.', 'err');
         return;
       }
+
       try {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(this.normalizeNotation(text));
-        utter.lang = 'vi-VN';
-        utter.rate = clampNumber(state.voiceRate, 0.6, 1.8, 1.0);
-        const voice = this.pickVoice();
-        if (voice) {
-          utter.voice = voice;
-          utter.lang = voice.lang || 'vi-VN';
+        const synth = window.speechSynthesis;
+        if (this.speakTimer) {
+          clearTimeout(this.speakTimer);
+          this.speakTimer = null;
         }
-        window.speechSynthesis.speak(utter);
+        const needCancel = synth.speaking || synth.pending;
+        if (needCancel) {
+          synth.cancel();
+        }
+        if (synth.paused) {
+          synth.resume();
+        }
+
+        const fire = () => {
+          try {
+            if (!this.voices.length) this.loadVoices();
+            const utter = new SpeechSynthesisUtterance(this.normalizeNotation(text));
+            utter.lang = 'vi-VN';
+            utter.rate = clampNumber(state.voiceRate, 0.6, 1.8, 1.0);
+            utter.volume = 1;
+            const voice = this.pickVoice();
+            if (voice) {
+              utter.voice = voice;
+              utter.lang = voice.lang || 'vi-VN';
+            }
+            this.activeUtter = utter;
+            utter.onend = () => {
+              if (this.activeUtter === utter) this.activeUtter = null;
+            };
+            utter.onerror = () => {
+              if (this.activeUtter === utter) this.activeUtter = null;
+            };
+            if (synth.paused) synth.resume();
+            synth.speak(utter);
+          } catch (_) {
+            if (force) toast('Không phát được giọng nói. Hãy kiểm tra âm lượng phương tiện hoặc gói giọng tiếng Việt trên máy.', 'err');
+          }
+        };
+
+        // Chrome Android thường nuốt câu đọc nếu speak() ngay sau cancel() trong cùng tick
+        if (needCancel) {
+          this.speakTimer = setTimeout(fire, 70);
+        } else {
+          fire();
+        }
       } catch (_) {
         if (force) toast('Không phát được giọng nói trên thiết bị này.', 'err');
       }
     },
 
     stop() {
+      if (this.speakTimer) {
+        clearTimeout(this.speakTimer);
+        this.speakTimer = null;
+      }
+      this.activeUtter = null;
       try {
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       } catch (_) {}
@@ -1658,10 +1726,17 @@
       });
     }
 
-    // 3 mũi tên Multi-PV
-    state.latestLines.slice(0, 3).forEach((ln, idx) => {
-      addArrow(ln.uci, colors[idx] || colors[2]);
-    });
+    // 3 mũi tên Multi-PV (hoặc mũi tên nước tốt nhất bị bỏ lỡ trong Review)
+    if (state.latestLines.length > 0) {
+      state.latestLines.slice(0, 3).forEach((ln, idx) => {
+        addArrow(ln.uci, colors[idx] || colors[2]);
+      });
+    } else if (!state.whatIfGame && state.replayIndex > 0 && state.reviewResults[state.replayIndex - 1]) {
+      const rv = state.reviewResults[state.replayIndex - 1];
+      if (rv && rv.bestUci && ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(rv.tag)) {
+        addArrow(rv.bestUci, colors[0]);
+      }
+    }
   }
 
   function renderGameBanner(game) {
@@ -1989,7 +2064,9 @@
     if (newKey !== state.reviewGameKey) {
       state.reviewResults = [];
       state.reviewSummary = null;
+      state.reviewCoachOpen = false;
       state.reviewGameKey = newKey;
+      renderReviewCoachBar();
       renderReviewPanel();
     }
   }
@@ -2329,8 +2406,110 @@
     $('#heroRadarText').textContent = 'Đã kiểm tra nhanh bằng ' + EngineManager.engineName;
   }
 
-  // Review cả ván bằng Stockfish / Engine hiện hành (hỗ trợ ván bắt đầu từ FEN tùy chỉnh!)
+  // Review cả ván bằng LHPTCHESS AI (hỗ trợ ván từ FEN tùy chỉnh + giao diện Game Review chuyên sâu)
+  const REVIEW_TAG_META = {
+    book:       { label: 'Sách khai cuộc', cls: 'gr-book',      badge: '📖' },
+    brilliant:  { label: 'Xuất sắc',       cls: 'gr-brilliant', badge: '!!' },
+    great:      { label: 'Tuyệt vời',      cls: 'gr-great',     badge: '!'  },
+    tricky:     { label: 'Độc chiêu',      cls: 'gr-tricky',    badge: '!?' },
+    best:       { label: 'Tốt nhất',       cls: 'gr-best',      badge: '★'  },
+    good:       { label: 'Nước tốt',       cls: 'gr-good',      badge: '✓'  },
+    inaccuracy: { label: 'Thiếu chính xác',cls: 'gr-inacc',     badge: '?!' },
+    mistake:    { label: 'Sai lầm',        cls: 'gr-mistake',   badge: '?'  },
+    miss:       { label: 'Bỏ lỡ',          cls: 'gr-miss',      badge: '✕'  },
+    blunder:    { label: 'Nghiêm trọng',   cls: 'gr-blunder',   badge: '??' }
+  };
+
+  function formatAccComma(num) {
+    if (typeof num !== 'number' || !Number.isFinite(num)) return '--';
+    return num.toFixed(1).replace('.', ',');
+  }
+
+  async function hydratePlayerAvatar(elBox, username, fallbackGlyph) {
+    if (!elBox) return;
+    const clean = String(username || '').trim();
+    clearEl(elBox);
+    elBox.textContent = fallbackGlyph;
+    if (!clean || /\s/.test(clean) || /^(trắng|đen|bạn|đối thủ|lhpt)/i.test(clean)) return;
+    const key = clean.toLowerCase();
+    if (VoiceTutor.avatarCache.has(key)) {
+      const cachedUrl = VoiceTutor.avatarCache.get(key);
+      if (cachedUrl) {
+        clearEl(elBox);
+        elBox.appendChild(el('img', { src: cachedUrl, alt: clean }));
+      }
+      return;
+    }
+    try {
+      const res = await fetchWithTimeout('https://api.chess.com/pub/player/' + encodeURIComponent(key), 6000);
+      if (!res || !res.ok) {
+        VoiceTutor.avatarCache.set(key, '');
+        return;
+      }
+      const data = await res.json();
+      const url = data && typeof data.avatar === 'string' && data.avatar.startsWith('https://') ? data.avatar : '';
+      VoiceTutor.avatarCache.set(key, url);
+      if (url && (elBox.id === 'grWhiteAvatar' || elBox.id === 'grBlackAvatar')) {
+        clearEl(elBox);
+        elBox.appendChild(el('img', { src: url, alt: clean }));
+      }
+    } catch (_) {
+      VoiceTutor.avatarCache.set(key, '');
+    }
+  }
+
+  function renderReviewCoachBar() {
+    const bar = $('#reviewCoachBar');
+    if (!bar) return;
+    if (!state.reviewCoachOpen || !state.reviewSummary || !state.reviewResults.length || state.whatIfGame || state.puzzleSession) {
+      bar.classList.add('hidden');
+      return;
+    }
+    bar.classList.remove('hidden');
+
+    const badgeEl = $('#reviewCoachBadge');
+    const moveEl = $('#reviewCoachMove');
+    const textEl = $('#reviewCoachText');
+    const step = state.replayIndex;
+
+    if (step <= 0) {
+      badgeEl.className = 'gr-badge gr-skill';
+      badgeEl.textContent = '★';
+      moveEl.textContent = 'Khởi đầu ván đấu • Bấm Tiếp để xem nước 1';
+      textEl.textContent = (state.reviewSummary.openingLabel ? 'Khai cuộc: ' + state.reviewSummary.openingLabel + '. ' : '') +
+        'Độ chính xác Trắng ' + formatAccComma(state.reviewSummary.whiteAcc) + '%, Đen ' + formatAccComma(state.reviewSummary.blackAcc) + '%.';
+      return;
+    }
+
+    const rv = state.reviewResults[step - 1];
+    if (!rv) {
+      bar.classList.add('hidden');
+      return;
+    }
+    const meta = REVIEW_TAG_META[rv.tag] || { label: 'Nước đi', cls: 'gr-good', badge: '✓' };
+    badgeEl.className = 'gr-badge ' + meta.cls;
+    badgeEl.textContent = meta.badge;
+    const moveNum = Math.floor((step - 1) / 2) + 1;
+    const sideText = rv.color === 'w' ? 'Trắng' : 'Đen';
+    moveEl.textContent = 'Nước ' + moveNum + ' • ' + sideText + ' ' + rv.san + ' — ' + meta.label + (rv.lossCp >= 55 ? ' (-' + (rv.lossCp / 100).toFixed(1) + ')' : '');
+    textEl.textContent = rv.comment || (sideText + ' đi ' + sanToVietnamese(rv.san));
+  }
+
+  function startGuidedReview() {
+    VoiceTutor.unlock();
+    if (!state.reviewSummary || !state.reviewResults.length) {
+      runFullReview();
+      return;
+    }
+    state.reviewCoachOpen = true;
+    const target = state.replayIndex > 0 && state.replayIndex < state.mainGame.history.length ? state.replayIndex : 1;
+    jumpToReplay(target, { speakReview: true, forceVoice: true });
+    const boardEl = $('#chessBoard');
+    if (boardEl) boardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
   async function runFullReview() {
+    VoiceTutor.unlock();
     if (state.reviewRunning) return;
     if (state.whatIfGame) {
       exitWhatIf();
@@ -2341,7 +2520,7 @@
       return;
     }
     if (!EngineManager.ready) {
-      toast('Engine chưa sẵn sàng, vui lòng chờ giây lát.', 'err');
+      toast('LHPTCHESS AI chưa sẵn sàng, vui lòng chờ giây lát.', 'err');
       return;
     }
 
@@ -2360,7 +2539,7 @@
     $('#btnStartReview').disabled = true;
     $('#reviewEngineNote').textContent = 'Đang chấm bằng: ' + EngineManager.engineName;
 
-    // Dựng lại chuỗi FEN chính xác từ initialFen (sửa lỗi ván bắt đầu từ FEN!)
+    // Dựng lại chuỗi FEN chính xác từ initialFen
     const replay = new ChessGame(state.mainGame.initialFen);
     const fens = [replay.toFen()];
     for (let i = 0; i < moves.length; i++) {
@@ -2386,7 +2565,7 @@
         const res = await EngineManager.evaluateOnce(
           fens[i],
           state.batterySaver ? 260 : 420,
-          state.batterySaver ? 8 : 10,
+          state.batterySaver ? 8 : 11,
           1
         );
         if (state.reviewCancelFlag) break;
@@ -2428,8 +2607,8 @@
 
     const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
     const stats = {
-      w: { accSum: 0, count: 0, book: 0, brilliant: 0, great: 0, best: 0, good: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 },
-      b: { accSum: 0, count: 0, book: 0, brilliant: 0, great: 0, best: 0, good: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 }
+      w: { accSum: 0, count: 0, book: 0, brilliant: 0, great: 0, tricky: 0, best: 0, good: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 },
+      b: { accSum: 0, count: 0, book: 0, brilliant: 0, great: 0, tricky: 0, best: 0, good: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 }
     };
 
     const newBlunders = [];
@@ -2459,6 +2638,7 @@
 
       const sideBefore = m.color === 'w' ? before : -before;
       const sideAfter = m.color === 'w' ? after : -after;
+      const isCheckOrPromo = m.san.indexOf('+') !== -1 || m.san.indexOf('#') !== -1 || !!m.promotion;
 
       let tag = '';
       let badge = '';
@@ -2468,41 +2648,49 @@
         tag = 'book';
         badge = '📖';
         sideStat.book += 1;
-        comment = 'Nước lý thuyết khai cuộc ' + bookOpeningLabel + ': ' + sanToVietnamese(m.san) + '.';
-      } else if (sideBefore >= 280 && sideAfter <= 80 && lossCp >= 180) {
+        comment = 'Nước sách khai cuộc ' + bookOpeningLabel + ': ' + sanToVietnamese(m.san) + '.';
+      } else if (sideBefore >= 260 && sideAfter <= 90 && lossCp >= 160) {
         tag = 'miss';
         badge = '✕';
         sideStat.miss += 1;
-        comment = 'Bỏ lỡ cơ hội thắng! Đi ' + sanToVietnamese(m.san) + ' đã bỏ qua đòn quyết định' + (best && best.san ? ' (' + sanToVietnamese(best.san) + ').' : '.');
-      } else if (lossCp >= 250) {
+        comment = 'Bỏ lỡ đòn quyết định! Đi ' + sanToVietnamese(m.san) + ' đã để tuột lợi thế lớn' + (best && best.san ? '. Nên đi ' + sanToVietnamese(best.san) + '.' : '.');
+      } else if (lossCp >= 240) {
         tag = 'blunder';
         badge = '??';
         sideStat.blunder += 1;
-      } else if (lossCp >= 120) {
+      } else if (lossCp >= 115) {
         tag = 'mistake';
         badge = '?';
         sideStat.mistake += 1;
-      } else if (lossCp >= 60) {
+      } else if (lossCp >= 55) {
         tag = 'inaccuracy';
         badge = '?!';
         sideStat.inaccuracy += 1;
-      } else if (lossCp <= 10 && m.captured && Math.abs(before) < 600) {
+      } else if (isEngineBest && isCheckOrPromo && m.captured && sideAfter >= 180 && sideBefore < 500 && i >= 8) {
         tag = 'brilliant';
         badge = '!!';
         sideStat.brilliant += 1;
-      } else if (isEngineBest && sideBefore <= -80 && sideAfter >= -40) {
+        comment = 'Nước đi xuất sắc! ' + sanToVietnamese(m.san) + ' tạo đòn chiến thuật cực kỳ sắc bén.';
+      } else if (isEngineBest && sideBefore <= -90 && sideAfter >= -30) {
         tag = 'great';
         badge = '!';
         sideStat.great += 1;
-        comment = 'Nước đi tuyệt vời! ' + sanToVietnamese(m.san) + ' giúp xoay chuyển thế trận kịp thời.';
+        comment = 'Nước đi tuyệt vời! ' + sanToVietnamese(m.san) + ' xoay chuyển thế trận cực kỳ chuẩn xác.';
+      } else if (!isEngineBest && lossCp >= 22 && lossCp < 55 && (isCheckOrPromo || m.captured)) {
+        tag = 'tricky';
+        badge = '!?';
+        sideStat.tricky += 1;
+        comment = 'Nước đi độc chiêu ' + sanToVietnamese(m.san) + ' gây nhiều áp lực phức tạp cho đối thủ.';
       } else if (isEngineBest || lossCp <= 15) {
         tag = 'best';
         badge = '★';
         sideStat.best += 1;
-      } else if (lossCp <= 35) {
+        comment = 'Nước tốt nhất! ' + sanToVietnamese(m.san) + ' duy trì thế trận tối ưu.';
+      } else {
         tag = 'good';
         badge = '✓';
         sideStat.good += 1;
+        comment = 'Nước đi tốt với ' + sanToVietnamese(m.san) + '.';
       }
 
       if (!comment) {
@@ -2535,12 +2723,18 @@
       }
     }
 
+    const whiteAcc = stats.w.count ? Math.round((stats.w.accSum / stats.w.count) * 10) / 10 : 0;
+    const blackAcc = stats.b.count ? Math.round((stats.b.accSum / stats.b.count) * 10) / 10 : 0;
+    const skillScore = (st, acc) => Math.max(0, Math.round((acc / 12) + st.brilliant * 3 + st.great * 2 + st.best * 0.4 - st.blunder * 1.5));
+
     state.reviewSummary = {
       engineName: EngineManager.engineName,
       openingLabel: bookOpeningLabel,
       bookMatchLen: bookMatchLen,
-      whiteAcc: stats.w.count ? Math.round((stats.w.accSum / stats.w.count) * 10) / 10 : 0,
-      blackAcc: stats.b.count ? Math.round((stats.b.accSum / stats.b.count) * 10) / 10 : 0,
+      whiteAcc: whiteAcc,
+      blackAcc: blackAcc,
+      whiteSkill: skillScore(stats.w, whiteAcc),
+      blackSkill: skillScore(stats.b, blackAcc),
       white: stats.w,
       black: stats.b
     };
@@ -2552,12 +2746,12 @@
     }
 
     renderReviewPanel();
+    renderReviewCoachBar();
     renderMovesTable();
-    toast('Hoàn tất Review bằng ' + EngineManager.engineName + '!', 'ok');
+    toast('Hoàn tất Review! Bấm "Tiếp tục Review" để xem & nghe từng nước.', 'ok');
     VoiceTutor.speak(
       'Đã chấm xong ván đấu. Độ chính xác bên Trắng là ' +
-      state.reviewSummary.whiteAcc + ' phần trăm, bên Đen là ' +
-      state.reviewSummary.blackAcc + ' phần trăm.'
+      whiteAcc + ' phần trăm, bên Đen là ' + blackAcc + ' phần trăm. Bấm Tiếp tục Review để nghe phân tích từng nước.'
     );
     triggerLiveAnalysis();
   }
@@ -2575,16 +2769,31 @@
     $('#reviewWhiteLabel').textContent = whiteName;
     $('#reviewBlackLabel').textContent = blackName;
 
+    const wAv = $('#grWhiteAvatar');
+    const bAv = $('#grBlackAvatar');
+    hydratePlayerAvatar(wAv, whiteName, '♔');
+    hydratePlayerAvatar(bAv, blackName, '♚');
+
     const listEl = $('#reviewHighlightsList');
     clearEl(listEl);
 
     const opBox = $('#reviewOpeningBox');
+    const setNum = (sel, val) => { const node = $(sel); if (node) node.textContent = String(val); };
+
     if (!state.reviewSummary) {
       if (opBox) opBox.classList.add('hidden');
-      $('#reviewWhiteAcc').textContent = '--%';
-      $('#reviewBlackAcc').textContent = '--%';
-      $('#reviewWhiteStats').textContent = '📖 0 • !! 0 • ★ 0 • ? 0 • ✕ 0 • ?? 0';
-      $('#reviewBlackStats').textContent = '📖 0 • !! 0 • ★ 0 • ? 0 • ✕ 0 • ?? 0';
+      if (wAv) wAv.classList.remove('gr-winner');
+      if (bAv) bAv.classList.remove('gr-winner');
+      $('#reviewWhiteAcc').textContent = '--';
+      $('#reviewBlackAcc').textContent = '--';
+      setNum('#grSkillWhite', '--');
+      setNum('#grSkillBlack', '--');
+      ['#grWBrilliant','#grBBrilliant','#grWGreat','#grBGreat','#grWTricky','#grBTricky',
+       '#grWBest','#grBBest','#grWMistake','#grBMistake','#grWMiss','#grBMiss',
+       '#grWBlunder','#grBBlunder','#grWBook','#grBBook','#grWGood','#grBGood','#grWInacc','#grBInacc'
+      ].forEach((sel) => setNum(sel, 0));
+      const contBtn = $('#btnContinueReview');
+      if (contBtn) contBtn.textContent = '⚡ Chấm cả ván ngay';
       listEl.appendChild(el('div', {
         style: 'padding:12px;text-align:center;color:var(--text-muted);font-size:0.86rem;'
       }, 'Chưa chạy Review. Hãy chơi một ván hoặc tải ván từ Chess.com rồi bấm "Chấm cả ván".'));
@@ -2592,6 +2801,12 @@
     }
 
     const s = state.reviewSummary;
+    const resHdr = state.mainGame.headers.Result || '';
+    const whiteWon = resHdr === '1-0' || (!resHdr && s.whiteAcc >= s.blackAcc);
+    const blackWon = resHdr === '0-1' || (!resHdr && s.blackAcc > s.whiteAcc);
+    if (wAv) wAv.classList.toggle('gr-winner', whiteWon);
+    if (bAv) bAv.classList.toggle('gr-winner', blackWon);
+
     if (opBox) {
       if (s.openingLabel) {
         opBox.classList.remove('hidden');
@@ -2601,13 +2816,38 @@
         opBox.classList.add('hidden');
       }
     }
-    $('#reviewWhiteAcc').textContent = s.whiteAcc + '%';
-    $('#reviewBlackAcc').textContent = s.blackAcc + '%';
-    $('#reviewWhiteStats').textContent = '📖 ' + (s.white.book || 0) + ' • !! ' + s.white.brilliant + ' • ! ' + (s.white.great || 0) + ' • ★ ' + (s.white.best || 0) + ' • ? ' + s.white.mistake + ' • ✕ ' + (s.white.miss || 0) + ' • ?? ' + s.white.blunder;
-    $('#reviewBlackStats').textContent = '📖 ' + (s.black.book || 0) + ' • !! ' + s.black.brilliant + ' • ! ' + (s.black.great || 0) + ' • ★ ' + (s.black.best || 0) + ' • ? ' + s.black.mistake + ' • ✕ ' + (s.black.miss || 0) + ' • ?? ' + s.black.blunder;
+
+    $('#reviewWhiteAcc').textContent = formatAccComma(s.whiteAcc);
+    $('#reviewBlackAcc').textContent = formatAccComma(s.blackAcc);
+    setNum('#grSkillWhite', '+' + (s.whiteSkill || 0));
+    setNum('#grSkillBlack', '+' + (s.blackSkill || 0));
+
+    setNum('#grWBrilliant', s.white.brilliant || 0);
+    setNum('#grBBrilliant', s.black.brilliant || 0);
+    setNum('#grWGreat', s.white.great || 0);
+    setNum('#grBGreat', s.black.great || 0);
+    setNum('#grWTricky', s.white.tricky || 0);
+    setNum('#grBTricky', s.black.tricky || 0);
+    setNum('#grWBest', s.white.best || 0);
+    setNum('#grBBest', s.black.best || 0);
+    setNum('#grWMistake', s.white.mistake || 0);
+    setNum('#grBMistake', s.black.mistake || 0);
+    setNum('#grWMiss', s.white.miss || 0);
+    setNum('#grBMiss', s.black.miss || 0);
+    setNum('#grWBlunder', s.white.blunder || 0);
+    setNum('#grBBlunder', s.black.blunder || 0);
+    setNum('#grWBook', s.white.book || 0);
+    setNum('#grBBook', s.black.book || 0);
+    setNum('#grWGood', s.white.good || 0);
+    setNum('#grBGood', s.black.good || 0);
+    setNum('#grWInacc', s.white.inaccuracy || 0);
+    setNum('#grBInacc', s.black.inaccuracy || 0);
+
+    const contBtn = $('#btnContinueReview');
+    if (contBtn) contBtn.textContent = 'Tiếp tục Review';
     $('#reviewEngineNote').textContent = 'Kết quả chấm bởi: ' + s.engineName;
 
-    const highlights = state.reviewResults.filter((r) => ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great'].includes(r.tag));
+    const highlights = state.reviewResults.filter((r) => ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great', 'tricky'].includes(r.tag));
     if (highlights.length === 0) {
       listEl.appendChild(el('div', {
         style: 'padding:12px;text-align:center;color:var(--success);font-weight:700;font-size:0.88rem;'
@@ -2627,8 +2867,11 @@
 
       const jumpBtn = el('button', { type: 'button', className: 'btn btn-soft btn-sm' }, 'Xem');
       jumpBtn.addEventListener('click', () => {
-        jumpToReplay(h.index + 1);
-        VoiceTutor.speak(h.comment, true);
+        VoiceTutor.unlock();
+        state.reviewCoachOpen = true;
+        jumpToReplay(h.index + 1, { speakReview: true, forceVoice: true });
+        const boardEl = $('#chessBoard');
+        if (boardEl) boardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       });
       card.appendChild(jumpBtn);
       listEl.appendChild(card);
@@ -2719,8 +2962,11 @@
     }
     cell.addEventListener('click', () => {
       jumpToReplay(idx + 1);
+      VoiceTutor.unlock();
       if (rv && rv.comment) {
-        VoiceTutor.speak(rv.comment, false);
+        state.reviewCoachOpen = true;
+        renderReviewCoachBar();
+        VoiceTutor.speak(rv.comment, true);
       } else {
         VoiceTutor.speak((entry.color === 'w' ? 'Trắng ' : 'Đen ') + sanToVietnamese(entry.san), false);
       }
@@ -2728,7 +2974,8 @@
     return cell;
   }
 
-  function jumpToReplay(stepIdx) {
+  function jumpToReplay(stepIdx, options) {
+    const opts = options || {};
     if (state.whatIfGame) exitWhatIf();
     state.replayIndex = clampNumber(stepIdx, 0, state.mainGame.history.length, 0);
     state.selectedSq = -1;
@@ -2738,8 +2985,15 @@
     cancelLiveAnalysisAndClear();
     saveLocalState();
     updateOpeningBadge();
+    renderReviewCoachBar();
     renderMainBoard();
     renderMovesTable();
+    if (state.reviewResults.length > 0 && state.replayIndex > 0) {
+      const rv = state.reviewResults[state.replayIndex - 1];
+      if (rv && rv.comment && (opts.speakReview || state.reviewCoachOpen)) {
+        VoiceTutor.speak(rv.comment, !!opts.forceVoice);
+      }
+    }
     triggerLiveAnalysis();
   }
 
@@ -3718,8 +3972,8 @@
       jumpToReplay(parseInt(e.target.value, 10) || 0);
     });
     $('#btnStepFirst').addEventListener('click', () => jumpToReplay(0));
-    $('#btnStepPrev').addEventListener('click', () => jumpToReplay(state.replayIndex - 1));
-    $('#btnStepNext').addEventListener('click', () => jumpToReplay(state.replayIndex + 1));
+    $('#btnStepPrev').addEventListener('click', () => { VoiceTutor.unlock(); jumpToReplay(state.replayIndex - 1, { speakReview: true }); });
+    $('#btnStepNext').addEventListener('click', () => { VoiceTutor.unlock(); jumpToReplay(state.replayIndex + 1, { speakReview: true }); });
     $('#btnStepLast').addEventListener('click', () => jumpToReplay(state.mainGame.history.length));
     $('#btnAutoplay').addEventListener('click', startAutoplay);
     $('#btnPlayFromHere').addEventListener('click', () => {
@@ -3877,9 +4131,60 @@
       }
     });
 
-    // Review
+    // Mở khóa giọng nói trên Chrome Android ngay ở lần chạm đầu tiên
+    document.addEventListener('pointerdown', () => VoiceTutor.unlock(), { once: true, passive: true });
+
+    // Review & Game Review UI
     $('#btnStartReview').addEventListener('click', runFullReview);
     $('#btnCancelReview').addEventListener('click', cancelReview);
+    $('#btnContinueReview').addEventListener('click', startGuidedReview);
+    $('#btnReviewSpeakSummary').addEventListener('click', () => {
+      VoiceTutor.unlock();
+      if (!state.reviewSummary) {
+        VoiceTutor.speak('Bạn chưa chấm ván đấu này. Hãy bấm nút Chấm cả ván để LHPTCHESS AI phân tích nhé.', true);
+        return;
+      }
+      const s = state.reviewSummary;
+      const wName = state.mainGame.headers.White || 'Trắng';
+      const bName = state.mainGame.headers.Black || 'Đen';
+      VoiceTutor.speak(
+        'Tổng kết ván đấu. ' + wName + ' đạt độ chính xác ' + s.whiteAcc + ' phần trăm với ' +
+        (s.white.best || 0) + ' nước tốt nhất và ' + (s.white.blunder || 0) + ' sai lầm nghiêm trọng. ' +
+        bName + ' đạt độ chính xác ' + s.blackAcc + ' phần trăm với ' +
+        (s.black.best || 0) + ' nước tốt nhất và ' + (s.black.blunder || 0) + ' sai lầm nghiêm trọng.',
+        true
+      );
+    });
+    $('#btnGrExpandMore').addEventListener('click', () => {
+      const extra = $('#grExtraRows');
+      const btn = $('#btnGrExpandMore');
+      const icon = $('#grExpandIcon');
+      if (!extra) return;
+      const isHidden = extra.classList.toggle('hidden');
+      btn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+      if (icon) icon.textContent = isHidden ? '⌄' : '⌃';
+    });
+
+    // Thanh Gia sư Review từng nước
+    $('#btnCoachPrev').addEventListener('click', () => {
+      VoiceTutor.unlock();
+      jumpToReplay(state.replayIndex - 1, { speakReview: true, forceVoice: true });
+    });
+    $('#btnCoachNext').addEventListener('click', () => {
+      VoiceTutor.unlock();
+      jumpToReplay(state.replayIndex + 1, { speakReview: true, forceVoice: true });
+    });
+    $('#btnCoachSpeak').addEventListener('click', () => {
+      VoiceTutor.unlock();
+      const rv = state.replayIndex > 0 ? state.reviewResults[state.replayIndex - 1] : null;
+      const txt = rv && rv.comment ? rv.comment : ($('#reviewCoachText') ? $('#reviewCoachText').textContent : '');
+      VoiceTutor.speak(txt, true);
+    });
+    $('#btnCoachSummary').addEventListener('click', () => {
+      switchSubtab('review');
+      const card = $('#gameReviewCard');
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
 
     // Tủ khai cuộc riêng
     $('#btnSaveRepertoireFromGame').addEventListener('click', () => {

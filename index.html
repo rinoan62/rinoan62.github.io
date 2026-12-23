@@ -309,6 +309,23 @@
             <button type="button" id="btnExitWhatIf" class="btn btn-outline btn-sm">↩ Quay lại ván gốc</button>
           </div>
 
+          <!-- Thanh Gia sư Review từng nước (Hiện khi bấm Tiếp tục Review hoặc tua ván đã chấm) -->
+          <div id="reviewCoachBar" class="review-coach-bar hidden">
+            <div class="rcb-main">
+              <span id="reviewCoachBadge" class="gr-badge gr-best">★</span>
+              <div class="rcb-copy">
+                <div id="reviewCoachMove" class="rcb-move">Nước 1 • Tốt nhất</div>
+                <div id="reviewCoachText" class="rcb-text">Bấm Tiếp để gia sư đọc nhận xét từng nước đi.</div>
+              </div>
+            </div>
+            <div class="rcb-actions">
+              <button type="button" id="btnCoachPrev" class="rcb-btn">◀ Trước</button>
+              <button type="button" id="btnCoachSpeak" class="rcb-btn rcb-btn-voice">🔊 Đọc</button>
+              <button type="button" id="btnCoachNext" class="rcb-btn rcb-btn-next">Tiếp ▶</button>
+              <button type="button" id="btnCoachSummary" class="rcb-btn">📊 Bảng</button>
+            </div>
+          </div>
+
           <!-- Thanh người chơi phía trên -->
           <div class="player-bar">
             <div class="player-info">
@@ -563,21 +580,24 @@
             </div>
           </div>
 
-          <!-- Subtab 3: Review ván đấu LHPTCHESS AI -->
+          <!-- Subtab 3: Review ván đấu LHPTCHESS AI (Giao diện Game Review chuyên sâu) -->
           <div id="subpanel-review" class="subpanel">
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
               <div>
-                <strong style="color:var(--navy);">⭐ Chấm ván đấu toàn diện</strong>
+                <strong style="color:var(--navy);">⭐ Game Review • LHPTCHESS AI</strong>
                 <div id="reviewEngineNote" style="font-size:0.8rem;color:var(--text-muted);">
-                  Chấm từng nước bằng LHPTCHESS AI (nhận diện sách khai cuộc, !!, !, ★, ?!, ?, ✕, ??).
+                  Chấm từng nước bằng LHPTCHESS AI và đọc nhận xét giọng nói tiếng Việt.
                 </div>
               </div>
-              <button type="button" id="btnStartReview" class="btn btn-primary btn-sm">⚡ Chấm cả ván</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" id="btnReviewSpeakSummary" class="btn btn-soft btn-sm" title="Đọc tổng kết bằng giọng nói">🔊 Nghe</button>
+                <button type="button" id="btnStartReview" class="btn btn-primary btn-sm">⚡ Chấm cả ván</button>
+              </div>
             </div>
 
             <div id="reviewProgressWrap" class="hidden">
               <div style="display:flex;justify-content:space-between;font-size:0.82rem;font-weight:700;margin-bottom:4px;">
-                <span id="reviewProgressLabel">Đang phân tích nước 0/0...</span>
+                <span id="reviewProgressLabel">Đang phân tích thế cờ 0/0...</span>
                 <button type="button" id="btnCancelReview" style="color:var(--danger);font-weight:800;">Hủy</button>
               </div>
               <div class="progress-bar">
@@ -587,17 +607,115 @@
 
             <div id="reviewOpeningBox" class="review-opening-box hidden"></div>
 
-            <div class="review-summary-grid">
-              <div class="acc-box">
-                <div id="reviewWhiteLabel" style="font-size:0.82rem;font-weight:700;color:var(--text-muted);">Trắng</div>
-                <div id="reviewWhiteAcc" class="acc-val">--%</div>
-                <div id="reviewWhiteStats" style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">!! 0 • ! 0 • ? 0 • ?? 0</div>
+            <!-- Bảng Game Review theo mẫu trực quan -->
+            <div id="gameReviewCard" class="gr-card">
+              <div class="gr-top-row">
+                <div class="gr-row-label">Người chơi</div>
+                <div class="gr-player-col">
+                  <div id="reviewWhiteLabel" class="gr-player-name">Trắng</div>
+                  <div id="grWhiteAvatar" class="gr-avatar gr-avatar-white">♔</div>
+                </div>
+                <div class="gr-player-col">
+                  <div id="reviewBlackLabel" class="gr-player-name">Đen</div>
+                  <div id="grBlackAvatar" class="gr-avatar gr-avatar-black">♚</div>
+                </div>
               </div>
-              <div class="acc-box">
-                <div id="reviewBlackLabel" style="font-size:0.82rem;font-weight:700;color:var(--text-muted);">Đen</div>
-                <div id="reviewBlackAcc" class="acc-val">--%</div>
-                <div id="reviewBlackStats" style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">!! 0 • ! 0 • ? 0 • ?? 0</div>
+
+              <div class="gr-acc-row">
+                <div class="gr-row-label">Độ chính xác</div>
+                <div class="gr-acc-cell">
+                  <span id="reviewWhiteAcc" class="gr-acc-pill gr-acc-white">--</span>
+                </div>
+                <div class="gr-acc-cell">
+                  <span id="reviewBlackAcc" class="gr-acc-pill gr-acc-black">--</span>
+                </div>
               </div>
+
+              <div class="gr-divider"></div>
+
+              <div class="gr-stat-row gr-skills-row">
+                <div class="gr-stat-label">Kỹ năng</div>
+                <div id="grSkillWhite" class="gr-stat-num gr-col-gold">--</div>
+                <div class="gr-badge-wrap"><span class="gr-badge gr-skill">★</span></div>
+                <div id="grSkillBlack" class="gr-stat-num gr-col-gold">--</div>
+              </div>
+
+              <div class="gr-divider"></div>
+
+              <div class="gr-stats-list">
+                <div class="gr-stat-row">
+                  <div class="gr-stat-label">Xuất sắc</div>
+                  <div id="grWBrilliant" class="gr-stat-num gr-col-brilliant">0</div>
+                  <div class="gr-badge-wrap"><span class="gr-badge gr-brilliant">!!</span></div>
+                  <div id="grBBrilliant" class="gr-stat-num gr-col-brilliant">0</div>
+                </div>
+                <div class="gr-stat-row">
+                  <div class="gr-stat-label">Tuyệt vời</div>
+                  <div id="grWGreat" class="gr-stat-num gr-col-great">0</div>
+                  <div class="gr-badge-wrap"><span class="gr-badge gr-great">!</span></div>
+                  <div id="grBGreat" class="gr-stat-num gr-col-great">0</div>
+                </div>
+                <div class="gr-stat-row">
+                  <div class="gr-stat-label">Độc chiêu</div>
+                  <div id="grWTricky" class="gr-stat-num gr-col-tricky">0</div>
+                  <div class="gr-badge-wrap"><span class="gr-badge gr-tricky">!?</span></div>
+                  <div id="grBTricky" class="gr-stat-num gr-col-tricky">0</div>
+                </div>
+                <div class="gr-stat-row">
+                  <div class="gr-stat-label">Tốt nhất</div>
+                  <div id="grWBest" class="gr-stat-num gr-col-best">0</div>
+                  <div class="gr-badge-wrap"><span class="gr-badge gr-best">★</span></div>
+                  <div id="grBBest" class="gr-stat-num gr-col-best">0</div>
+                </div>
+                <div class="gr-stat-row">
+                  <div class="gr-stat-label">Sai lầm</div>
+                  <div id="grWMistake" class="gr-stat-num gr-col-mistake">0</div>
+                  <div class="gr-badge-wrap"><span class="gr-badge gr-mistake">?</span></div>
+                  <div id="grBMistake" class="gr-stat-num gr-col-mistake">0</div>
+                </div>
+                <div class="gr-stat-row">
+                  <div class="gr-stat-label">Bỏ lỡ</div>
+                  <div id="grWMiss" class="gr-stat-num gr-col-miss">0</div>
+                  <div class="gr-badge-wrap"><span class="gr-badge gr-miss">✕</span></div>
+                  <div id="grBMiss" class="gr-stat-num gr-col-miss">0</div>
+                </div>
+                <div class="gr-stat-row">
+                  <div class="gr-stat-label">Nghiêm trọng</div>
+                  <div id="grWBlunder" class="gr-stat-num gr-col-blunder">0</div>
+                  <div class="gr-badge-wrap"><span class="gr-badge gr-blunder">??</span></div>
+                  <div id="grBBlunder" class="gr-stat-num gr-col-blunder">0</div>
+                </div>
+
+                <!-- Phần mở rộng thêm: Sách, Tốt, Thiếu chính xác -->
+                <div id="grExtraRows" class="gr-extra-rows hidden">
+                  <div class="gr-stat-row">
+                    <div class="gr-stat-label">Sách khai cuộc</div>
+                    <div id="grWBook" class="gr-stat-num gr-col-book">0</div>
+                    <div class="gr-badge-wrap"><span class="gr-badge gr-book">📖</span></div>
+                    <div id="grBBook" class="gr-stat-num gr-col-book">0</div>
+                  </div>
+                  <div class="gr-stat-row">
+                    <div class="gr-stat-label">Nước tốt</div>
+                    <div id="grWGood" class="gr-stat-num gr-col-good">0</div>
+                    <div class="gr-badge-wrap"><span class="gr-badge gr-good">✓</span></div>
+                    <div id="grBGood" class="gr-stat-num gr-col-good">0</div>
+                  </div>
+                  <div class="gr-stat-row">
+                    <div class="gr-stat-label">Thiếu chính xác</div>
+                    <div id="grWInacc" class="gr-stat-num gr-col-inacc">0</div>
+                    <div class="gr-badge-wrap"><span class="gr-badge gr-inacc">?!</span></div>
+                    <div id="grBInacc" class="gr-stat-num gr-col-inacc">0</div>
+                  </div>
+                </div>
+              </div>
+
+              <button type="button" id="btnGrExpandMore" class="gr-expand-btn" aria-expanded="false" aria-label="Xem thêm phân loại nước đi">
+                <span id="grExpandIcon">⌄</span>
+              </button>
+
+              <button type="button" id="btnContinueReview" class="gr-continue-btn">
+                Tiếp tục Review
+              </button>
             </div>
 
             <div>
